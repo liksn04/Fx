@@ -1,0 +1,981 @@
+<!-- FX TRAINER v1 — X32-style live FX ear-training sandbox -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>FX Trainer</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+:root{
+  --bg:#0e1013; --card:#171a1e; --line:#272c33; --ink:#d8d3c8; --dim:#8b93a1; --faint:#5a6270;
+  --amber:#ffb454; --blue:#5cc8ff; --gray:#78808c; --red:#ff5c5c;
+  --green:#4ade80; --magenta:#e879a0;
+  --acc:#ffb454;
+  --sans:'Archivo',-apple-system,'Helvetica Neue',Arial,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,'SF Mono',Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}
+body{color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased}
+.app{max-width:460px;margin:0 auto;padding:14px 14px 44px;min-height:100vh}
+button{font-family:var(--sans);cursor:pointer;user-select:none;-webkit-user-select:none}
+
+.brand{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.brand h1{font-size:17px;font-weight:800;letter-spacing:.14em}
+.brand h1 em{color:var(--acc);font-style:normal}
+.brand span{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.08em}
+
+/* WING 프로세싱 블록 스타일 탭 */
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tab{flex:1;padding:9px 0 8px;border-radius:6px;border:1px solid var(--line);border-top:3px solid transparent;
+  background:#13161a;color:var(--dim);font-weight:800;font-size:11.5px;letter-spacing:.1em;text-align:center;
+  display:flex;flex-direction:column;align-items:center;gap:5px}
+.tab svg{width:22px;height:14px;overflow:visible}
+.tab svg path{fill:none;stroke:var(--tc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;opacity:.4}
+.tab.on{color:var(--ink);background:#1d2229;border-top-color:var(--tc)}
+.tab.on svg path{opacity:1}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.section-label{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.12em;margin-bottom:7px}
+.chip-row{display:flex;gap:6px;flex-wrap:wrap}
+.chip{flex:1;min-width:0;padding:9px 4px;border-radius:7px;border:1px solid var(--line);background:#171a1f;
+  color:var(--dim);font-weight:700;font-size:12px;letter-spacing:.04em;text-align:center;white-space:nowrap}
+.chip.on{background:#242b35;color:#e8e3d8;border-color:var(--acc)}
+
+.transport{display:flex;gap:8px;margin-top:8px;align-items:center}
+.play-btn{flex:1;padding:11px;border-radius:8px;border:none;font-weight:800;font-size:14px;letter-spacing:.1em;
+  background:#2b3340;color:#e8e3d8}
+.play-btn.playing{background:#3a3020;color:var(--acc)}
+.vol-row{display:flex;align-items:center;gap:8px;flex:1.3}
+input[type=range]{width:100%;height:30px;-webkit-appearance:none;appearance:none;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;border-radius:50%;
+  background:#e8e3d8;border:3px solid var(--acc);margin-top:-9.5px;cursor:pointer}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:var(--line)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#e8e3d8;border:3px solid var(--acc)}
+
+canvas.scope{width:100%;height:180px;display:block;border-radius:7px;touch-action:none}
+.meter-row{display:flex;align-items:center;gap:10px;margin-top:8px;min-height:22px}
+.plabel{font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--dim)}
+.gr-bar-wrap{flex:1;height:14px;background:#101318;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.gr-bar{height:100%;width:0;background:linear-gradient(90deg,#ffb454,#ff8a3d)}
+.mono{font-family:var(--mono)}
+.gr-num{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--amber);min-width:72px;text-align:right}
+.clip{font-family:var(--mono);font-size:10px;padding:2px 6px;border-radius:3px;background:#3a1518;color:var(--red);visibility:hidden}
+.clip.on{visibility:visible}
+.legend{display:flex;gap:14px;margin-top:6px;font-size:10px;color:var(--dim);flex-wrap:wrap}
+
+.led{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:13px;font-weight:600}
+.led .bulb{width:16px;height:16px;border-radius:50%;background:#20262c;border:1px solid var(--line)}
+.led.open .bulb{background:var(--green);box-shadow:0 0 10px rgba(74,222,128,.7);border-color:var(--green)}
+
+.bypass-btn{width:100%;padding:15px;border-radius:10px;border:2px solid var(--line);background:#171a1f;color:var(--dim);
+  font-weight:800;font-size:15px;letter-spacing:.1em;touch-action:manipulation}
+.bypass-btn.on{background:#242018;border-color:var(--acc);color:var(--acc)}
+.bypass-sub{text-align:center;margin-top:6px}
+.lock{font-size:11px;color:var(--faint);background:none;border:none;font-family:var(--mono);text-decoration:underline}
+.lock.on{color:var(--acc)}
+
+.hint{font-size:12.5px;line-height:1.6;color:#c4bfb2;background:#1a1d17;border:1px solid #33361f;
+  border-left:3px solid var(--acc);border-radius:7px;padding:10px 12px;margin-bottom:10px;min-height:44px}
+
+.knob-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}
+.knob-cell{display:flex;flex-direction:column;align-items:center;gap:4px;touch-action:none}
+/* WING 인코더 위젯 스타일 노브: 컬러 아크 링 + 중앙 값 */
+.knob{width:66px;height:66px;border-radius:50%;background:#14171b;border:1px solid #2c323a;position:relative;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+.knob .arc{position:absolute;inset:2px;border-radius:50%;
+  -webkit-mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6.5px));
+  mask:radial-gradient(closest-side,transparent calc(100% - 7px),#000 calc(100% - 6.5px))}
+.k-in{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:10.5px;font-weight:600;color:#e8e3d8;text-align:center;
+  padding:0 8px;line-height:1.15;pointer-events:none}
+.knob-cell.sel .knob{border-color:var(--acc)}
+.k-label{font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--dim);text-align:center}
+.fine{display:none;align-items:center;gap:8px;margin-bottom:10px;background:#171a1f;border:1px solid var(--line);
+  border-radius:8px;padding:7px 10px}
+.fine.on{display:flex}
+.fine .plabel{flex:1}
+.fine button{width:44px;padding:7px 0;border-radius:6px;border:1px solid var(--line);background:#242b35;
+  color:var(--ink);font-size:15px;font-weight:800}
+
+.band-row{display:flex;gap:6px;margin-bottom:10px}
+.band-btn{flex:1;padding:8px 0;border-radius:7px;border:1px solid var(--line);background:#171a1f;color:var(--dim);
+  font-weight:800;font-size:11px;letter-spacing:.06em}
+.band-btn.on{background:#1c2b33;color:var(--blue);border-color:var(--blue)}
+.type-toggle{padding:8px 10px;border-radius:7px;border:1px solid var(--line);background:#171a1f;color:var(--dim);
+  font-family:var(--mono);font-size:11px}
+.type-toggle.hpf{color:var(--blue);border-color:var(--blue)}
+
+/* GEQ */
+canvas.geq-ov{width:100%;height:110px;display:block;border-radius:7px;touch-action:none}
+.fader-row{display:flex;gap:4px;margin-top:10px;align-items:stretch}
+.fader{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;touch-action:none}
+.f-val{font-family:var(--mono);font-size:9px;color:var(--dim);min-height:12px}
+.f-track{width:100%;max-width:26px;height:120px;background:#101318;border:1px solid var(--line);border-radius:5px;position:relative}
+.f-track::after{content:'';position:absolute;left:3px;right:3px;top:50%;height:1px;background:#3a4150}
+.f-handle{position:absolute;left:50%;width:22px;height:14px;margin-left:-11px;border-radius:3px;
+  background:linear-gradient(#3a4150,#232830);border:1px solid #4a5260;box-shadow:0 2px 4px rgba(0,0,0,.5)}
+.fader.hot .f-handle{border-color:var(--magenta)}
+.f-freq{font-family:var(--mono);font-size:8.5px;color:var(--faint)}
+.geq-tools{display:flex;gap:6px;margin-top:10px}
+.geq-tools .chip{padding:9px 2px}
+.ring-btn.armed{background:#33141d;border-color:var(--red);color:var(--red)}
+.ring-status{font-family:var(--mono);font-size:11px;color:var(--magenta);margin-top:8px;min-height:16px}
+
+/* PC 레이아웃 (900px+): 콘솔 문법 — 대형 스코프 + 하단 노브 스트립 + 우측 유틸 컬럼 */
+@media (min-width:900px){
+  .app{max-width:1240px;height:100vh;padding:12px 18px;display:grid;
+    grid-template-columns:minmax(0,1fr) 340px;
+    grid-template-rows:auto auto auto auto minmax(0,1fr) auto auto;
+    gap:0 16px;
+    grid-template-areas:
+      "brand  tabs"
+      "scope  src"
+      "scope  bypass"
+      "scope  presets"
+      "scope  hint"
+      "params params"
+      "foot   foot"}
+  .brand{grid-area:brand;align-self:center;margin-bottom:8px}
+  .tabs{grid-area:tabs;margin-bottom:8px}
+  #scopeCard{grid-area:scope;display:flex;flex-direction:column;margin-bottom:10px}
+  canvas.scope{flex:1;min-height:220px;height:auto}
+  #srcCard{grid-area:src}
+  #bypassCard{grid-area:bypass}
+  #presetCard{grid-area:presets}
+  #hint{grid-area:hint;margin-bottom:10px;display:flex;align-items:center}
+  #paramCard{grid-area:params;margin-bottom:8px}
+  .foot{grid-area:foot;margin-top:2px}
+  /* 노브 스트립: 디스플레이 아래 한 줄 (하드웨어 인코더 열) */
+  .knob-grid{display:flex;justify-content:space-evenly;align-items:flex-start;gap:8px}
+  .knob{width:80px;height:80px}
+  .k-in{font-size:11.5px}
+  .fine{max-width:420px;margin-left:auto;margin-right:auto}
+  .band-row{max-width:520px}
+  .f-track{height:150px}
+  .fader-row{max-width:760px;margin-left:auto;margin-right:auto}
+  .tab{padding:12px 0 10px}
+  .bypass-btn{padding:16px}
+  .kbd-help{display:block}
+}
+.kbd-help{display:none;font-family:var(--mono);font-size:10.5px;color:var(--faint);text-align:center;
+  margin-top:8px;letter-spacing:.04em}
+.kbd-help b{color:var(--dim);font-weight:600;border:1px solid var(--line);border-radius:4px;padding:1px 5px;margin:0 2px}
+@media (hover:hover){
+  .chip:hover,.tab:hover{border-color:#4a5260;color:#c9c4b8}
+  .chip.on:hover{border-color:var(--acc)}
+  .play-btn:hover{filter:brightness(1.15)}
+  .bypass-btn:hover{border-color:#4a5260}
+  .knob:hover{border-color:var(--acc)}
+  .knob{cursor:ns-resize}
+  .f-track{cursor:ns-resize}
+  .band-btn:hover,.type-toggle:hover,.lock:hover{color:#c9c4b8}
+}
+.overlay{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;
+  justify-content:center;z-index:10;padding:24px;text-align:center}
+.overlay h2{font-size:22px;font-weight:800;letter-spacing:.1em;margin-bottom:10px}
+.overlay h2 em{color:var(--amber);font-style:normal}
+.overlay p{font-size:13px;color:var(--dim);line-height:1.7;margin-bottom:26px;max-width:300px}
+.overlay b{color:var(--ink)}
+.start-btn{padding:16px 48px;border-radius:12px;border:none;background:var(--amber);color:#14161a;
+  font-weight:800;font-size:16px;letter-spacing:.1em}
+.foot{font-size:10.5px;color:var(--faint);line-height:1.6;text-align:center;margin-top:4px}
+</style>
+
+<div class="overlay" id="overlay">
+  <h2>FX <em>TRAINER</em></h2>
+  <p>컴프 · 게이트 · PEQ · GEQ를<br>귀와 눈으로 익히는 샌드박스.<br><br>
+  🎧 <b>이어폰/헤드폰 필수</b><br>폰 스피커로는 저역과 다이내믹 차이가 거의 안 들려.</p>
+  <button class="start-btn" id="startBtn">시작하기</button>
+</div>
+
+<div class="app">
+  <div class="brand"><h1>FX <em>TRAINER</em></h1><span id="modTag">DYN-01</span></div>
+  <div class="tabs" id="tabs"></div>
+
+  <div class="card" id="srcCard">
+    <div class="section-label">SOURCE</div>
+    <div class="chip-row" id="srcRow"></div>
+    <div class="transport">
+      <button class="play-btn" id="playBtn">▶ 재생</button>
+      <div class="vol-row"><span class="plabel">VOL</span>
+        <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></div>
+    </div>
+  </div>
+
+  <div class="card" id="scopeCard">
+    <canvas class="scope" id="scope"></canvas>
+    <div class="meter-row" id="meterRow"></div>
+    <div class="legend" id="legendRow"></div>
+  </div>
+
+  <div class="card" id="bypassCard">
+    <button class="bypass-btn" id="bypassBtn">누르고 있으면 원본 (BYPASS)</button>
+    <div class="bypass-sub"><button class="lock" id="lockBtn">바이패스 고정</button></div>
+  </div>
+
+  <div class="hint" id="hint"></div>
+
+  <div class="card" id="presetCard">
+    <div class="section-label" id="presetLabel">PRESETS — 극단으로 들어보기</div>
+    <div class="chip-row" id="presetRow"></div>
+  </div>
+
+  <div class="card" id="paramCard">
+    <div class="section-label">PARAMETERS</div>
+    <div class="fine" id="fine"><span class="plabel" id="fineLabel"></span>
+      <button id="fineMinus">−</button><button id="finePlus">＋</button></div>
+    <div id="paramArea"></div>
+  </div>
+
+  <p class="foot">Web Audio 기반 학습 도구 · X32 채널 프로세싱과 동작 원리는 동일 (디텍터/필터 캐릭터는 다를 수 있음) · 하울링 시뮬은 게인 상한 + 안전 리미터로 보호됨
+  <span class="kbd-help"><b>Space</b> 재생/정지 · <b>B</b> 누르는 동안 바이패스 · <b>1–4</b> 모듈 전환 · <b>↑↓</b> 선택 노브 미세조정 · <b>휠</b> 노브/페이더 조절 (<b>Shift</b>=미세)</span></p>
+</div>
+
+<script>
+'use strict';
+// ───────────────────────── 유틸 ─────────────────────────
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const toLog=(x,min,max)=>min*Math.pow(max/min,x);
+const fromLog=(v,min,max)=>Math.log(v/min)/Math.log(max/min);
+const lin2db=v=>20*Math.log10(Math.max(v,1e-5));
+const db2lin=db=>Math.pow(10,db/20);
+const fmtMs=s=>(s<0.01?(s*1000).toFixed(1):Math.round(s*1000))+' ms';
+const fmtHz=f=>f>=1000?(f/1000).toFixed(f>=10000?1:2)+' kHz':Math.round(f)+' Hz';
+const fmtHzShort=f=>f>=1000?(Math.round(f/100)/10)+'k':''+Math.round(f);
+const HISTORY_LEN=240, GR_SCALE=24;
+
+// ───────────────────────── 모듈 정의 ─────────────────────────
+const SRC_LABEL={drums:'드럼',bass:'베이스',both:'드럼+베이스',kickbleed:'킥+블리드',pad:'패드',pink:'핑크 노이즈'};
+const CONTINUOUS={pad:1,pink:1};
+
+const MODULES={
+  comp:{name:'COMP',tag:'DYN-01 / COMP',color:'#ffb454',sources:['drums','bass','both'],defSource:'both',
+    intro:'▶ 재생 후 THRESHOLD를 내려 GR 미터를 움직여봐. BYPASS를 누르고 있으면 원본과 즉시 비교.'},
+  gate:{name:'GATE',tag:'DYN-02 / GATE',color:'#4ade80',sources:['kickbleed','drums'],defSource:'kickbleed',
+    intro:'킥 마이크에 하이햇이 -18dB로 새고 있어. THRESHOLD를 블리드보다 높고 킥보다 낮게 — 둘 사이에 끼워서 블리드만 지워봐.'},
+  peq:{name:'PEQ',tag:'EQ-01 / 4-BAND',color:'#5cc8ff',sources:['pad','bass','both','pink'],defSource:'pad',
+    intro:'커브 위의 포인트를 직접 드래그해봐 (좌우=주파수, 상하=게인). "스윕 준비" 프리셋으로 +12dB 부스트를 쓸면서 대역별 캐릭터를 귀에 새기는 게 핵심 훈련.'},
+  geq:{name:'GEQ',tag:'EQ-02 / 31-BAND',color:'#e879a0',sources:['pink','pad','both'],defSource:'pink',
+    intro:'위 그래프를 탭하면 해당 대역이 아래 페이더로 확대돼. RING을 누르면 무작위 대역에서 하울링이 자라기 시작 — 귀로 찾아서 컷!'},
+};
+
+// ───────────────────────── 파라미터/프리셋/힌트 ─────────────────────────
+const COMP_PARAMS=[
+  {k:'threshold',label:'THRESHOLD',min:-60,max:0,fmt:v=>v.toFixed(0)+' dB'},
+  {k:'ratio',label:'RATIO',min:1,max:20,fmt:v=>v.toFixed(1)+' : 1'},
+  {k:'attack',label:'ATTACK',log:[0.0002,0.3],fmt:fmtMs},
+  {k:'release',label:'RELEASE',log:[0.02,1.0],fmt:fmtMs},
+  {k:'knee',label:'KNEE',min:0,max:40,fmt:v=>v.toFixed(0)+' dB'},
+  {k:'makeup',label:'MAKEUP',min:0,max:18,fmt:v=>'+'+v.toFixed(1)+' dB'},
+];
+const GATE_PARAMS=[
+  {k:'threshold',label:'THRESHOLD',min:-80,max:0,fmt:v=>v.toFixed(0)+' dB'},
+  {k:'attack',label:'ATTACK',log:[0.0001,0.05],fmt:fmtMs},
+  {k:'hold',label:'HOLD',min:0,max:0.5,fmt:v=>Math.round(v*1000)+' ms'},
+  {k:'release',label:'RELEASE',log:[0.01,1.0],fmt:fmtMs},
+  {k:'range',label:'RANGE',min:-80,max:0,fmt:v=>v.toFixed(0)+' dB'},
+];
+const PEQ_BAND_PARAMS=[
+  {k:'freq',label:'FREQ',log:[20,20000],fmt:fmtHz},
+  {k:'gain',label:'GAIN',min:-15,max:15,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' dB'},
+  {k:'q',label:'Q',log:[0.3,10],fmt:v=>v.toFixed(2)},
+];
+
+const HINTS={
+  comp:{
+    threshold:'이 레벨을 넘는 순간부터 압축 시작. 내릴수록 GR 미터가 깊게 움직여. 먼저 GR이 -6dB 정도 움직일 때까지 내려보자.',
+    ratio:'임계값을 넘친 만큼을 얼마나 줄일지. 4:1이면 4dB 초과분이 1dB만 나감. 1:1로 되돌리면 컴프가 사실상 꺼진 것.',
+    attack:"신호가 넘친 뒤 압축이 다 걸리기까지의 시간. 늦추면 킥의 '탁'(트랜지언트)이 살아남아. 파형의 뾰족한 피크를 보면서 조절해봐.",
+    release:'신호가 내려간 뒤 압축이 풀리는 시간. 드럼+베이스에서 짧은 릴리즈 + 깊은 GR = 펌핑. 길게 하면 GR이 눌린 채 안 풀려.',
+    knee:'임계값 근처에서 압축이 서서히 시작되는 폭. 넓을수록(soft knee) 자연스럽고, 0이면 임계값에서 칼같이 걸려.',
+    makeup:'압축으로 줄어든 만큼 되키우기. ⚠️ 큰 소리는 무조건 좋게 들리니, A/B 비교는 반드시 비슷한 음량으로 맞추고 할 것!',
+  },
+  gate:{
+    threshold:'게이트가 열리는 기준선. 블리드(-18dB 햇)보다 높고 킥 피크보다 낮게 — 스코프의 점선을 회색 봉우리 사이에 끼워봐.',
+    attack:'열릴 때 걸리는 시간. 너무 느리면 킥의 첫 어택이 잘려서 소리가 물러져. 0.5ms와 30ms를 비교해봐.',
+    hold:'신호가 내려가도 열림을 유지하는 시간. 너무 짧으면 킥 테일에서 게이트가 다다닥 떨리는 채터링 발생 — 직접 들어봐.',
+    release:'닫힐 때 걸리는 시간. 짧으면 킥 테일이 뚝 끊기고, 길면 블리드가 같이 새 들어와. 자연스러운 경계를 찾아봐.',
+    range:'닫혔을 때 얼마나 누를지. -80dB=완전 차단(부자연스러울 수 있음), -20dB 정도면 블리드만 살짝 눌러 자연스러워.',
+  },
+  peq:{
+    freq:'어느 주파수를 만질지. 탁함=250~500Hz, 코맹맹이=800Hz~1k, 쏘는 소리=2~4kHz, 공기감=8kHz+. 스윕하면서 외우자.',
+    gain:'올리면 그 대역이 도드라지고 내리면 빠져. 실전은 "부스트로 찾고 컷으로 해결" — 컷이 부스트보다 티가 덜 난다.',
+    q:'만지는 폭. 좁게(Q 8)=수술용 핀포인트, 넓게(Q 0.5)=톤 성형. 같은 ±6dB라도 Q에 따라 완전 다른 소리.',
+    type:'LOW 밴드를 쉘프↔HPF로 전환. HPF는 그 아래를 통째로 잘라 — 보컬 마이크의 저역 럼블 제거가 대표 용도.',
+  },
+  geq:{
+    fader:'1/3옥타브 한 칸. 옆 밴드와 겹치는 스커트가 있어서 실제로는 이웃도 살짝 움직여. 좌우 화살표로 인접 대역 이동.',
+    ring:'무작위 대역에서 공진이 자라는 중! RTA를 끄면 순수 청감 훈련. 틀린 밴드를 내려도 링잉은 계속 커져 — 실전과 같은 압박.',
+  },
+};
+
+const PRESETS={
+  comp:{
+    natural:{label:'내추럴',p:{threshold:-24,ratio:3,attack:0.01,release:0.25,knee:12,makeup:4},
+      hint:'가장 흔한 세팅. 바이패스와 번갈아 들으면 다이내믹이 살짝 정돈된 정도만 느껴져야 정상이야.'},
+    pump:{label:'펌핑',p:{threshold:-38,ratio:10,attack:0.002,release:0.22,knee:0,makeup:10},src:'both',
+      hint:"드럼+베이스 소스로 들어봐. 킥이 칠 때마다 베이스가 '숨을 쉬듯' 눌렸다 부풀어. GR 미터가 킥에 맞춰 출렁이는 것도 확인."},
+    punch:{label:'펀치',p:{threshold:-30,ratio:6,attack:0.025,release:0.12,knee:0,makeup:6},
+      hint:"어택을 늦춰서 킥/스네어의 첫 '탁'은 통과시키고 몸통만 누르는 세팅. 파형에서 뾰족한 피크가 살아남는 걸 봐."},
+    limiter:{label:'리미터',p:{threshold:-12,ratio:20,attack:0.0005,release:0.05,knee:0,makeup:3},
+      hint:'20:1 + 초고속 어택 = 벽. 출력 파형 위가 평평하게 잘리는 게 보이지? 트랜지언트가 죽어 답답해지는 대가도 들어봐.'},
+    glue:{label:'글루',p:{threshold:-20,ratio:2,attack:0.03,release:0.3,knee:30,makeup:3},
+      hint:'낮은 레이시오 + 넓은 니. 압축되는지 티가 안 나면서 전체가 하나로 붙는 느낌. 버스 컴프레션의 기본.'},
+  },
+  gate:{
+    clean:{label:'블리드 제거',p:{threshold:-12,attack:0.0005,hold:0.15,release:0.2,range:-80},src:'kickbleed',
+      hint:'성공 세팅. 킥 사이사이의 햇 블리드가 사라지고 킥만 남아. BYPASS로 원본과 비교 — 블리드가 얼마나 지저분했는지 들려.'},
+    chatter:{label:'채터링 (실패)',p:{threshold:-26,attack:0.0005,hold:0,release:0.03,range:-80},src:'kickbleed',
+      hint:'일부러 실패한 세팅. 킥 테일이 임계값을 오르내리며 게이트가 다다닥 떨려(채터링). HOLD를 올려서 고쳐봐.'},
+    chop:{label:'어택 잘림 (실패)',p:{threshold:-12,attack:0.03,hold:0.12,release:0.2,range:-80},src:'kickbleed',
+      hint:"일부러 실패한 세팅. 어택 30ms 때문에 킥의 첫 '탁'이 잘려 물러져. ATTACK을 0.5ms로 줄여서 비교해봐."},
+    natural:{label:'자연스러운 Range',p:{threshold:-12,attack:0.0005,hold:0.12,release:0.25,range:-16},src:'kickbleed',
+      hint:'완전 차단 대신 -16dB만 누르기. 블리드가 사라지는 게 아니라 "정리되는" 느낌 — 실전에서 더 자주 쓰는 접근.'},
+  },
+  peq:{
+    sweep:{label:'스윕 준비',p:{sel:1,bands:[{type:'lowshelf',freq:100,gain:0,q:0.71},{type:'peaking',freq:400,gain:12,q:8},{type:'peaking',freq:2500,gain:0,q:1},{type:'highshelf',freq:8000,gain:0,q:0.71}]},
+      hint:'LO-MID가 +12dB / Q 8. 커브의 포인트를 잡고 좌→우로 천천히 쓸어봐. 각 대역이 소리내는 캐릭터를 귀에 각인시키는 훈련.'},
+    mud:{label:'머드 컷',p:{sel:1,bands:[{type:'lowshelf',freq:100,gain:0,q:0.71},{type:'peaking',freq:300,gain:-4,q:2},{type:'peaking',freq:2500,gain:0,q:1},{type:'highshelf',freq:8000,gain:0,q:0.71}]},
+      hint:'300Hz 부근 -4dB. BYPASS와 비교하면 답답함이 걷히는 게 들려. 과하면 소리가 얇아지니 -3~-5dB 사이에서.'},
+    presence:{label:'프레즌스',p:{sel:2,bands:[{type:'lowshelf',freq:100,gain:0,q:0.71},{type:'peaking',freq:400,gain:0,q:1},{type:'peaking',freq:3000,gain:3,q:1.5},{type:'highshelf',freq:8000,gain:0,q:0.71}]},
+      hint:'3kHz +3dB — 소리가 앞으로 나와. 단 이 대역은 쏘기 시작하는 대역이기도 해서 +3dB 이상은 신중하게.'},
+    phone:{label:'전화기 소리',p:{sel:0,lowType:'highpass',bands:[{type:'highpass',freq:800,gain:0,q:0.71},{type:'peaking',freq:1500,gain:6,q:1.5},{type:'peaking',freq:2500,gain:0,q:1},{type:'highshelf',freq:3000,gain:-15,q:0.71}]},
+      hint:'HPF 800Hz + 하이쉘프 -15dB = 전화기. 저역과 고역이 다 잘리면 뭐가 남는지 극단으로 체험 — EQ가 얼마나 강력한지 감이 와.'},
+  },
+  geq:{
+    flat:{label:'플랫',hint:'전 밴드 0dB 리셋. 여기서부터 시작.'},
+    smile:{label:'스마일 커브',hint:'저역/고역 부스트 + 중역 컷. 하이파이하게 들리지만 라이브에선 보컬 대역이 빠져 묻히기 쉬운 커브 — 체험용.'},
+    vocal:{label:'보컬 명료도',hint:'250~400Hz 살짝 컷 + 2.5~4kHz 살짝 부스트. 패드 소스로 BYPASS와 비교해봐.'},
+    ring:{label:'🔴 링아웃 훈련',hint:'무작위 대역에서 공진이 자라기 시작! 귀로 대역을 찾아 그 밴드를 -6dB 이상 컷하면 잡힌다. RTA OFF로 난이도 업.'},
+  },
+};
+
+// ───────────────────────── 상태 ─────────────────────────
+const S={
+  started:false,playing:false,module:'comp',source:'both',
+  bypass:false,bypassLock:false,volume:0.7,preset:null,
+  comp:{threshold:-24,ratio:3,attack:0.01,release:0.25,knee:12,makeup:4},
+  gate:{threshold:-12,attack:0.0005,hold:0.12,release:0.2,range:-80,open:false,holdUntil:0},
+  peq:{sel:1,lowType:'lowshelf',bands:[
+    {type:'lowshelf',freq:100,gain:0,q:0.71},
+    {type:'peaking',freq:400,gain:0,q:1},
+    {type:'peaking',freq:2500,gain:0,q:1},
+    {type:'highshelf',freq:8000,gain:0,q:0.71}]},
+  geq:{gains:new Array(31).fill(0),focus:15,rta:true,
+    ring:{active:false,band:-1,db:-60,attempts:null,caught:false,msg:''}},
+  fine:null, // {module,param,bandIdx?}
+};
+const ISO=[20,25,31.5,40,50,63,80,100,125,160,200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000,10000,12500,16000,20000];
+const history=[];
+const A={}; // 오디오 노드
+
+// ───────────────────────── 오디오 코어 ─────────────────────────
+function initAudio(){
+  const ctx=new (window.AudioContext||window.webkitAudioContext)();
+  const g=n=>{const x=ctx.createGain();x.gain.value=n;return x;};
+  const busIn=g(0.75),dry=g(0),wet=g(1),outBus=g(1),master=g(S.volume); // busIn -2.5dB: 합산 소스 헤드룸
+  const limiter=ctx.createDynamicsCompressor();
+  limiter.threshold.value=-3;limiter.ratio.value=20;limiter.knee.value=0;
+  limiter.attack.value=0.001;limiter.release.value=0.1;
+  const inAn=ctx.createAnalyser(),outAn=ctx.createAnalyser();
+  inAn.fftSize=2048;outAn.fftSize=2048;outAn.smoothingTimeConstant=0.75;
+
+  busIn.connect(inAn);
+  busIn.connect(dry);dry.connect(outBus);
+  outBus.connect(outAn);
+  outBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+
+  // 모듈 체인 (전부 상시 연결, 입구 게인으로 활성/비활성)
+  const chainIn={},chainNodes={};
+  // COMP
+  {const cin=g(0);const comp=ctx.createDynamicsCompressor();const makeup=g(1);
+   busIn.connect(cin);cin.connect(comp);comp.connect(makeup);makeup.connect(wet);
+   chainIn.comp=cin;chainNodes.comp={comp,makeup};}
+  // GATE
+  {const cin=g(0);const gate=g(db2lin(S.gate.range));
+   busIn.connect(cin);cin.connect(gate);gate.connect(wet);
+   chainIn.gate=cin;chainNodes.gate={gate};}
+  // PEQ
+  {const cin=g(0);const fs=S.peq.bands.map(b=>{const f=ctx.createBiquadFilter();
+     f.type=b.type;f.frequency.value=b.freq;f.gain.value=b.gain;f.Q.value=b.q;return f;});
+   busIn.connect(cin);cin.connect(fs[0]);fs[0].connect(fs[1]);fs[1].connect(fs[2]);fs[2].connect(fs[3]);fs[3].connect(wet);
+   chainIn.peq=cin;chainNodes.peq={filters:fs};}
+  // GEQ
+  {const cin=g(0);const fs=ISO.map(fc=>{const f=ctx.createBiquadFilter();
+     f.type='peaking';f.frequency.value=fc;f.Q.value=4.32;f.gain.value=0;return f;});
+   busIn.connect(cin);let prev=cin;fs.forEach(f=>{prev.connect(f);prev=f;});prev.connect(wet);
+   const ringGain=g(0);ringGain.connect(cin); // 링 오실레이터 → GEQ 체인 통과 (컷하면 실제로 줄어듦)
+   chainIn.geq=cin;chainNodes.geq={filters:fs,ringGain,ringOsc:null};}
+  wet.connect(outBus);
+
+  // 노이즈 버퍼 (스네어/햇), 핑크 노이즈 버퍼
+  const nb=ctx.createBuffer(1,ctx.sampleRate*0.5,ctx.sampleRate);
+  const nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const pb=ctx.createBuffer(1,ctx.sampleRate*4,ctx.sampleRate);
+  const pd=pb.getChannelData(0);
+  let b0=0,b1=0,b2=0,b3=0,b4=0,b5=0,b6=0;
+  for(let i=0;i<pd.length;i++){const w=Math.random()*2-1;
+    b0=0.99886*b0+w*0.0555179;b1=0.99332*b1+w*0.0750759;b2=0.96900*b2+w*0.1538520;
+    b3=0.86650*b3+w*0.3104856;b4=0.55000*b4+w*0.5329522;b5=-0.7616*b5-w*0.0168980;
+    pd[i]=(b0+b1+b2+b3+b4+b5+b6+w*0.5362)*0.11;b6=w*0.115926;}
+
+  Object.assign(A,{ctx,busIn,dry,wet,outBus,master,limiter,inAn,outAn,chainIn,chainNodes,noiseBuf:nb,pinkBuf:pb,cont:[]});
+}
+
+// ── 악기 합성 ──
+function kick(t,amp=1){const{ctx,busIn}=A;const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type='sine';o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(45,t+0.1);
+  g.gain.setValueAtTime(amp,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.35);
+  o.connect(g).connect(busIn);o.start(t);o.stop(t+0.4);}
+function snare(t){const{ctx,busIn,noiseBuf}=A;
+  const n=ctx.createBufferSource();n.buffer=noiseBuf;
+  const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1800;bp.Q.value=0.7;
+  const ng=ctx.createGain();ng.gain.setValueAtTime(0.7,t);ng.gain.exponentialRampToValueAtTime(0.001,t+0.18);
+  n.connect(bp).connect(ng).connect(busIn);n.start(t);n.stop(t+0.2);
+  const o=ctx.createOscillator();o.type='triangle';o.frequency.value=190;
+  const og=ctx.createGain();og.gain.setValueAtTime(0.5,t);og.gain.exponentialRampToValueAtTime(0.001,t+0.12);
+  o.connect(og).connect(busIn);o.start(t);o.stop(t+0.15);}
+function hat(t,amp,dur=0.05){const{ctx,busIn,noiseBuf}=A;
+  const n=ctx.createBufferSource();n.buffer=noiseBuf;
+  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=7000;
+  const g=ctx.createGain();g.gain.setValueAtTime(amp,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  n.connect(hp).connect(g).connect(busIn);n.start(t);n.stop(t+dur+0.1);}
+function bassNote(t,freq,dur){const{ctx,busIn}=A;
+  const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=freq;
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=4;
+  lp.frequency.setValueAtTime(900,t);lp.frequency.exponentialRampToValueAtTime(250,t+dur);
+  const g=ctx.createGain();g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.55,t+0.01);
+  g.gain.setValueAtTime(0.55,t+dur*0.7);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+  o.connect(lp).connect(g).connect(busIn);o.start(t);o.stop(t+dur+0.05);}
+
+// ── 시퀀서 (110BPM 16스텝) ──
+const BASS_PAT=[55,0,55,0,0,0,82.4,0,55,0,55,110,0,98,0,82.4];
+const seq={timer:null,nextTime:0,step:0};
+function scheduleStep(step,t){
+  const src=S.source;
+  if(src==='drums'||src==='both'){
+    if(step%4===0)kick(t);
+    if(step===4||step===12)snare(t);
+    hat(t,step%4===2?0.28:0.12,step%4===2?0.12:0.05);
+  }
+  if(src==='bass'||src==='both'){const f=BASS_PAT[step];if(f)bassNote(t,f,0.24);}
+  if(src==='kickbleed'){
+    if(step%4===0)kick(t);
+    if(step%2===0)hat(t,0.126,step%8===6?0.12:0.06); // 블리드: -18dB 햇 상시 혼입
+  }
+}
+function startSeq(){const{ctx}=A;const stepDur=60/110/4;
+  seq.nextTime=ctx.currentTime+0.06;seq.step=0;
+  seq.timer=setInterval(()=>{
+    while(seq.nextTime<ctx.currentTime+0.12){
+      scheduleStep(seq.step,seq.nextTime);
+      seq.nextTime+=stepDur;seq.step=(seq.step+1)%16;}
+  },25);}
+function stopSeq(){clearInterval(seq.timer);seq.timer=null;}
+
+// ── 지속음 소스 (패드/핑크) ──
+function startContinuous(kind){const{ctx,busIn}=A;const nodes=[];
+  if(kind==='pink'){const n=ctx.createBufferSource();n.buffer=A.pinkBuf;n.loop=true;
+    const g=ctx.createGain();g.gain.value=0.30;n.connect(g).connect(busIn);n.start();nodes.push(n,g);}
+  if(kind==='pad'){
+    const g=ctx.createGain();g.gain.value=0;g.connect(busIn);
+    g.gain.setTargetAtTime(0.16,ctx.currentTime,0.05);
+    [110,110.6,220.9].forEach(f=>{const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=f;
+      o.connect(g);o.start();nodes.push(o);});
+    const lfo=ctx.createOscillator();lfo.frequency.value=5;
+    const lg=ctx.createGain();lg.gain.value=1.2;
+    lfo.connect(lg);nodes.forEach(n=>{if(n.frequency&&n!==lfo)lg.connect(n.detune);});
+    lfo.start();nodes.push(lfo,g);}
+  A.cont=nodes;}
+function stopContinuous(){A.cont.forEach(n=>{try{if(n.stop)n.stop();n.disconnect();}catch(e){}});A.cont=[];}
+
+function startSource(){if(!S.started)return;
+  if(CONTINUOUS[S.source])startContinuous(S.source);else startSeq();}
+function stopSource(){stopSeq();stopContinuous();}
+
+// ───────────────────────── 파라미터 적용 ─────────────────────────
+function applyComp(){const{comp,makeup}=A.chainNodes.comp,t=A.ctx.currentTime,p=S.comp;
+  comp.threshold.setTargetAtTime(p.threshold,t,0.01);comp.ratio.setTargetAtTime(p.ratio,t,0.01);
+  comp.attack.setTargetAtTime(p.attack,t,0.01);comp.release.setTargetAtTime(p.release,t,0.01);
+  comp.knee.setTargetAtTime(p.knee,t,0.01);makeup.gain.setTargetAtTime(db2lin(p.makeup),t,0.01);}
+function applyPeq(){const fs=A.chainNodes.peq.filters,t=A.ctx.currentTime;
+  S.peq.bands.forEach((b,i)=>{const f=fs[i];
+    if(f.type!==b.type)f.type=b.type;
+    f.frequency.setTargetAtTime(b.freq,t,0.01);
+    f.gain.setTargetAtTime(b.type==='highpass'?0:b.gain,t,0.01);
+    f.Q.setTargetAtTime(b.q,t,0.01);});
+  peqCurveDirty=true;}
+function applyGeqBand(i){const f=A.chainNodes.geq.filters[i];
+  f.gain.setTargetAtTime(S.geq.gains[i],A.ctx.currentTime,0.02);}
+function applyAll(){if(!A.ctx)return;applyComp();applyPeq();
+  S.geq.gains.forEach((v,i)=>applyGeqBand(i));}
+
+function setActiveChain(){if(!A.ctx)return;const t=A.ctx.currentTime;
+  for(const m in A.chainIn)A.chainIn[m].gain.setTargetAtTime(m===S.module?1:0,t,0.01);}
+function applyBypass(){if(!A.ctx)return;const t=A.ctx.currentTime,on=S.bypass||S.bypassLock;
+  A.wet.gain.setTargetAtTime(on?0:1,t,0.008);A.dry.gain.setTargetAtTime(on?1:0,t,0.008);}
+
+// ───────────────────────── GATE 엔진 (rAF) ─────────────────────────
+function gateEngine(levelDb){const p=S.gate,{gate}=A.chainNodes.gate,now=A.ctx.currentTime;
+  if(levelDb>p.threshold){
+    if(!p.open){p.open=true;gate.gain.cancelScheduledValues(now);
+      gate.gain.setTargetAtTime(1,now,Math.max(p.attack/3,0.0001));}
+    p.holdUntil=now+p.hold;
+  }else if(p.open&&now>p.holdUntil){
+    p.open=false;gate.gain.cancelScheduledValues(now);
+    gate.gain.setTargetAtTime(db2lin(p.range),now,Math.max(p.release/3,0.003));}}
+
+// ───────────────────────── GEQ 링아웃 트레이너 ─────────────────────────
+function startRing(){const R=S.geq.ring;if(!A.ctx)return;
+  stopRingOsc();
+  R.active=true;R.caught=false;R.db=-56;R.attempts=new Set();R.msg='';
+  R.band=12+Math.floor(Math.random()*14); // 315Hz ~ 6.3kHz
+  const o=A.ctx.createOscillator();o.type='sine';o.frequency.value=ISO[R.band];
+  o.connect(A.chainNodes.geq.ringGain);o.start();A.chainNodes.geq.ringOsc=o;
+  A.chainNodes.geq.ringGain.gain.value=db2lin(R.db);
+  setHint('🔴 '+HINTS.geq.ring);renderGeqTools();}
+function stopRingOsc(){const n=A.chainNodes&&A.chainNodes.geq;if(n&&n.ringOsc){try{n.ringOsc.stop();n.ringOsc.disconnect();}catch(e){}n.ringOsc=null;}}
+function stopRing(msg){const R=S.geq.ring;R.active=false;stopRingOsc();
+  if(A.ctx)A.chainNodes.geq.ringGain.gain.setTargetAtTime(0,A.ctx.currentTime,0.05);
+  if(msg)R.msg=msg;renderGeqTools();}
+function ringTick(dt){const R=S.geq.ring;if(!R.active||!S.playing)return;
+  const g=S.geq.gains;
+  g.forEach((v,i)=>{if(v<=-3)R.attempts.add(i);});
+  if(!R.caught&&g[R.band]<=-6){R.caught=true;
+    stopRing('🎯 잡았다! '+ISO[R.band]+' Hz — 시도한 밴드 '+R.attempts.size+'개');
+    setHint('🎯 '+fmtHz(ISO[R.band])+' 링잉을 잡았어! 시도한 밴드 '+R.attempts.size+'개. 컷을 살짝 되돌려서(예: -6→-3dB) 다시 울기 직전 경계도 찾아봐. RING으로 재도전.');
+    return;}
+  R.db=Math.min(R.db+4.5*dt,-14); // 증가율 4.5dB/s, 상한 -14dB (+ 마스터 리미터)
+  A.chainNodes.geq.ringGain.gain.setTargetAtTime(db2lin(R.db),A.ctx.currentTime,0.05);}
+
+// ───────────────────────── UI 빌드 ─────────────────────────
+function setHint(t){$('hint').textContent=t;}
+function clearPreset(){if(S.preset!==null){S.preset=null;renderPresets();}}
+function setAccent(){const c=MODULES[S.module].color;
+  document.documentElement.style.setProperty('--acc',c);$('modTag').textContent=MODULES[S.module].tag;}
+
+const TAB_ICONS={ // WING 블록 미니 커브
+  comp:'<svg viewBox="0 0 22 14"><path d="M1 13 L11 3.5 L21 1.5"/></svg>',
+  gate:'<svg viewBox="0 0 22 14"><path d="M1 13 H9 V1.5 H21"/></svg>',
+  peq:'<svg viewBox="0 0 22 14"><path d="M1 10.5 C7 10.5 7 2 11 2 C15 2 15 10.5 21 10.5"/></svg>',
+  geq:'<svg viewBox="0 0 22 14"><path d="M2.5 13V8 M7 13V2.5 M11.5 13V5.5 M16 13V9 M20 13V4"/></svg>',
+};
+function renderTabs(){const el=$('tabs');el.innerHTML='';
+  for(const m in MODULES){const b=document.createElement('button');
+    b.className='tab'+(S.module===m?' on':'');b.style.setProperty('--tc',MODULES[m].color);
+    b.innerHTML=TAB_ICONS[m]+'<span>'+MODULES[m].name+'</span>';
+    b.onclick=()=>switchModule(m);el.appendChild(b);}}
+
+function renderSources(){const el=$('srcRow');el.innerHTML='';
+  MODULES[S.module].sources.forEach(k=>{const b=document.createElement('button');
+    b.className='chip'+(S.source===k?' on':'');b.textContent=SRC_LABEL[k];
+    b.onclick=()=>{if(S.source===k)return;const was=S.playing;if(was)stopSource();
+      S.source=k;renderSources();if(was)startSource();};
+    el.appendChild(b);});}
+
+function renderPresets(){const el=$('presetRow');el.innerHTML='';
+  const ps=PRESETS[S.module];
+  for(const k in ps){const b=document.createElement('button');
+    b.className='chip'+(S.preset===k?' on':'');b.textContent=ps[k].label;
+    b.onclick=()=>applyPreset(k);el.appendChild(b);}}
+
+function applyPreset(k){const pr=PRESETS[S.module][k];S.preset=k;
+  if(S.module==='comp'){Object.assign(S.comp,pr.p);if(A.ctx)applyComp();}
+  else if(S.module==='gate'){Object.assign(S.gate,pr.p);}
+  else if(S.module==='peq'){S.peq.sel=pr.p.sel;S.peq.lowType=pr.p.lowType||'lowshelf';
+    S.peq.bands=pr.p.bands.map(b=>({...b}));if(A.ctx)applyPeq();}
+  else if(S.module==='geq'){
+    if(k==='flat')S.geq.gains.fill(0);
+    else if(k==='smile')S.geq.gains=ISO.map(f=>f<80?6:f<160?3:f>8000?5:f>4000?2:(f>250&&f<2000?-4:0));
+    else if(k==='vocal')S.geq.gains=ISO.map(f=>(f>=250&&f<=400)?-3:(f>=2500&&f<=4000)?3:0);
+    else if(k==='ring'){startRing();renderPresets();renderParams();return;}
+    if(A.ctx)S.geq.gains.forEach((v,i)=>applyGeqBand(i));}
+  if(pr.src&&pr.src!==S.source){const was=S.playing;if(was)stopSource();S.source=pr.src;renderSources();if(was)startSource();}
+  setHint('🎧 '+pr.hint);renderPresets();renderParams();}
+
+// ── 노브 컴포넌트 ──
+function makeKnob(def,getVal,setVal){
+  const cell=document.createElement('div');cell.className='knob-cell';
+  cell.innerHTML='<div class="knob"><div class="arc"></div><span class="k-in"></span></div>'+
+    '<div class="k-label">'+def.label+'</div>';
+  const knob=cell.querySelector('.knob'),arc=cell.querySelector('.arc'),kin=cell.querySelector('.k-in');
+  const norm=v=>def.log?fromLog(v,def.log[0],def.log[1]):(v-def.min)/(def.max-def.min);
+  const denorm=n=>def.log?toLog(n,def.log[0],def.log[1]):def.min+n*(def.max-def.min);
+  function paint(){const v=getVal();const deg=clamp(norm(v),0,1)*270;
+    arc.style.background='conic-gradient(from 225deg, var(--acc) '+deg+'deg, #262b31 '+deg+'deg 270deg, transparent 270deg)';
+    kin.textContent=def.fmt(v);}
+  paint();
+  let sy=0,sn=0,moved=false,dragging=false;
+  knob.addEventListener('pointerdown',e=>{e.preventDefault();
+    try{knob.setPointerCapture(e.pointerId);}catch(err){}
+    dragging=true;sy=e.clientY;sn=norm(getVal());moved=false;});
+  knob.addEventListener('pointermove',e=>{if(!dragging)return;
+    const dy=sy-e.clientY;if(Math.abs(dy)>4)moved=true;
+    if(moved){setVal(denorm(clamp(sn+dy/150,0,1)));paint();}});
+  const end=e=>{if(!dragging)return;dragging=false;
+    if(!moved)selectFine(def,getVal,setVal,paint,cell);};
+  knob.addEventListener('pointerup',end);
+  knob.addEventListener('pointercancel',end);
+  knob.addEventListener('wheel',e=>{e.preventDefault();
+    const dir=e.deltaY<0?1:-1;let v=getVal();
+    if(def.log)v=clamp(v*Math.pow(e.shiftKey?1.015:1.06,dir),def.log[0],def.log[1]);
+    else v=clamp(v+dir*(def.max-def.min)/(e.shiftKey?240:60),def.min,def.max);
+    setVal(v);paint();selectFine(def,getVal,setVal,paint,cell);},{passive:false});
+  cell.paint=paint;
+  return cell;}
+
+let fineCtx=null;
+function selectFine(def,getVal,setVal,paint,cell){
+  document.querySelectorAll('.knob-cell.sel').forEach(c=>c.classList.remove('sel'));
+  cell.classList.add('sel');
+  fineCtx={def,getVal,setVal,paint};
+  $('fine').classList.add('on');$('fineLabel').textContent=def.label+' 미세 조정';}
+function fineStep(dir){if(!fineCtx)return;const{def,getVal,setVal,paint}=fineCtx;
+  let v=getVal();
+  if(def.log)v=clamp(v*Math.pow(1.06,dir),def.log[0],def.log[1]);
+  else v=clamp(v+dir*(def.max-def.min)/60,def.min,def.max);
+  setVal(v);paint();}
+$('fineMinus').onclick=()=>fineStep(-1);
+$('finePlus').onclick=()=>fineStep(1);
+
+function clearFine(){fineCtx=null;$('fine').classList.remove('on');}
+
+// ── 파라미터 영역 (모듈별) ──
+function renderParams(){const area=$('paramArea');area.innerHTML='';clearFine();
+  if(S.module==='comp'||S.module==='gate'){
+    const defs=S.module==='comp'?COMP_PARAMS:GATE_PARAMS,st=S[S.module];
+    const grid=document.createElement('div');grid.className='knob-grid';
+    defs.forEach(def=>{grid.appendChild(makeKnob(def,
+      ()=>st[def.k],
+      v=>{st[def.k]=v;S.preset=null;renderPresets();
+        if(S.module==='comp'&&A.ctx)applyComp();
+        setHint(HINTS[S.module][def.k]);}));});
+    area.appendChild(grid);
+  }else if(S.module==='peq'){
+    const row=document.createElement('div');row.className='band-row';
+    ['LOW','LO-MID','HI-MID','HIGH'].forEach((n,i)=>{const b=document.createElement('button');
+      b.className='band-btn'+(S.peq.sel===i?' on':'');b.textContent=n;
+      b.onclick=()=>{S.peq.sel=i;renderParams();};row.appendChild(b);});
+    area.appendChild(row);
+    if(S.peq.sel===0){const t=document.createElement('button');
+      const isHpf=S.peq.bands[0].type==='highpass';
+      t.className='type-toggle'+(isHpf?' hpf':'');t.style.marginBottom='10px';
+      t.textContent=isHpf?'모드: HPF (탭해서 쉘프로)':'모드: LOW SHELF (탭해서 HPF로)';
+      t.onclick=()=>{const b=S.peq.bands[0];b.type=isHpf?'lowshelf':'highpass';
+        if(!isHpf){b.q=0.71;}S.preset=null;if(A.ctx)applyPeq();
+        setHint(HINTS.peq.type);renderPresets();renderParams();};
+      area.appendChild(t);}
+    const grid=document.createElement('div');grid.className='knob-grid';
+    PEQ_BAND_PARAMS.forEach(def=>{
+      if(def.k==='gain'&&S.peq.bands[S.peq.sel].type==='highpass')return;
+      grid.appendChild(makeKnob(def,
+        ()=>S.peq.bands[S.peq.sel][def.k],
+        v=>{S.peq.bands[S.peq.sel][def.k]=v;S.preset=null;renderPresets();
+          if(A.ctx)applyPeq();setHint(HINTS.peq[def.k]);}));});
+    area.appendChild(grid);
+  }else if(S.module==='geq'){
+    renderGeqParams(area);
+  }}
+
+// ── GEQ 파라미터 UI ──
+let geqFaderEls=[];
+function geqWindow(){const lo=clamp(S.geq.focus-4,0,ISO.length-9);return[lo,lo+8];}
+function renderGeqParams(area){
+  const tools=document.createElement('div');tools.className='geq-tools';tools.id='geqTools';
+  area.appendChild(tools);
+  const nav=document.createElement('div');nav.style.cssText='display:flex;gap:6px;margin-top:10px';
+  const mk=(txt,fn)=>{const b=document.createElement('button');b.className='chip';b.style.flex='0 0 52px';
+    b.textContent=txt;b.onclick=fn;return b;};
+  const fr=document.createElement('div');fr.className='fader-row';fr.style.flex='1';fr.id='faderRow';
+  nav.appendChild(mk('◀',()=>{S.geq.focus=clamp(S.geq.focus-3,4,ISO.length-5);renderFaders();}));
+  nav.appendChild(fr);
+  nav.appendChild(mk('▶',()=>{S.geq.focus=clamp(S.geq.focus+3,4,ISO.length-5);renderFaders();}));
+  area.appendChild(nav);
+  const rs=document.createElement('div');rs.className='ring-status';rs.id='ringStatus';area.appendChild(rs);
+  renderGeqTools();renderFaders();}
+
+function renderGeqTools(){const el=$('geqTools');if(!el)return;el.innerHTML='';
+  const R=S.geq.ring;
+  const ring=document.createElement('button');
+  ring.className='chip ring-btn'+(R.active?' armed':'');
+  ring.textContent=R.active?'■ RING 중지':'🔴 RING';
+  ring.onclick=()=>{if(R.active)stopRing('중지됨');else{startRing();}};
+  const rta=document.createElement('button');rta.className='chip'+(S.geq.rta?' on':'');
+  rta.textContent=S.geq.rta?'RTA ON':'RTA OFF';
+  rta.onclick=()=>{S.geq.rta=!S.geq.rta;renderGeqTools();};
+  const flat=document.createElement('button');flat.className='chip';flat.textContent='플랫 리셋';
+  flat.onclick=()=>{S.geq.gains.fill(0);if(A.ctx)S.geq.gains.forEach((v,i)=>applyGeqBand(i));renderFaders();};
+  el.appendChild(ring);el.appendChild(rta);el.appendChild(flat);
+  const rs=$('ringStatus');if(rs)rs.textContent=R.active?('링잉 레벨 상승 중… 시도한 밴드 '+ (R.attempts?R.attempts.size:0)+'개'):(R.msg||'');}
+
+function renderFaders(){const fr=$('faderRow');if(!fr)return;fr.innerHTML='';geqFaderEls=[];
+  const[lo,hi]=geqWindow();
+  for(let i=lo;i<=hi;i++)fr.appendChild(makeFader(i));}
+function makeFader(i){
+  const el=document.createElement('div');el.className='fader'+(i===S.geq.focus?' hot':'');
+  el.innerHTML='<div class="f-val"></div><div class="f-track"><div class="f-handle"></div></div>'+
+    '<div class="f-freq">'+fmtHzShort(ISO[i])+'</div>';
+  const track=el.querySelector('.f-track'),handle=el.querySelector('.f-handle'),val=el.querySelector('.f-val');
+  const trackH=()=>(track.clientHeight||120)-14;
+  const paint=()=>{const g=S.geq.gains[i];
+    handle.style.top=((1-(g+15)/30)*trackH())+'px';
+    val.textContent=(g>0?'+':'')+g.toFixed(0);};
+  paint();
+  let sy=0,sg=0,dragging=false;
+  track.addEventListener('pointerdown',e=>{e.preventDefault();
+    try{track.setPointerCapture(e.pointerId);}catch(err){}
+    dragging=true;sy=e.clientY;sg=S.geq.gains[i];S.geq.focus=i;
+    document.querySelectorAll('.fader.hot').forEach(f=>f.classList.remove('hot'));el.classList.add('hot');
+    setHint(HINTS.geq.fader);});
+  track.addEventListener('pointerup',()=>{dragging=false;});
+  track.addEventListener('pointercancel',()=>{dragging=false;});
+  track.addEventListener('wheel',e=>{e.preventDefault();
+    const dir=e.deltaY<0?1:-1;
+    S.geq.gains[i]=clamp(S.geq.gains[i]+dir*(e.shiftKey?0.5:1),-15,15);
+    if(A.ctx)applyGeqBand(i);paint();clearPreset();},{passive:false});
+  track.addEventListener('pointermove',e=>{if(!dragging)return;
+    const dy=e.clientY-sy;
+    S.geq.gains[i]=clamp(Math.round((sg-dy/trackH()*30)*2)/2,-15,15);
+    if(A.ctx)applyGeqBand(i);paint();clearPreset();});
+  geqFaderEls.push({i,paint});
+  return el;}
+
+// ── 미터 행 (모듈별) ──
+function renderMeterRow(){const mr=$('meterRow'),lg=$('legendRow');mr.innerHTML='';lg.innerHTML='';
+  const leg=(items)=>{lg.innerHTML=items.map(([c,t])=>'<span style="color:'+c+'">■ '+t+'</span>').join('');};
+  if(S.module==='comp'){
+    mr.innerHTML='<span class="plabel">GR</span><div class="gr-bar-wrap"><div class="gr-bar" id="grBar"></div></div>'+
+      '<span class="gr-num" id="grNum">-0.0 dB</span><span class="clip" id="clip">CLIP</span>';
+    leg([['#78808c','입력(원본)'],['#5cc8ff','출력(압축 후)'],['#ffb454','― 게인 리덕션']]);
+  }else if(S.module==='gate'){
+    mr.innerHTML='<span class="led" id="gateLed"><span class="bulb"></span>GATE</span>'+
+      '<span class="mono" id="gateState" style="font-size:12px;color:var(--dim)">CLOSED</span>'+
+      '<span style="flex:1"></span><span class="clip" id="clip">CLIP</span>';
+    leg([['#78808c','입력 레벨(dB)'],['#4ade80','출력 레벨'],['#4ade80','┅ Threshold'],['#4ade80','상단 스트립 = 게이트 열림']]);
+  }else if(S.module==='peq'){
+    mr.innerHTML='<span class="plabel" style="flex:1">포인트를 잡고 드래그 · 좌우=FREQ / 상하=GAIN</span><span class="clip" id="clip">CLIP</span>';
+    leg([['#33404f','스펙트럼(출력)'],['#5cc8ff','EQ 커브'],['#5cc8ff','● 밴드 포인트']]);
+  }else{
+    mr.innerHTML='<span class="plabel" style="flex:1">그래프 탭 = 해당 대역 확대</span><span class="clip" id="clip">CLIP</span>';
+    leg([['#3a3340','RTA(출력)'],['#e879a0','밴드 게인 커브']]);
+  }}
+
+function switchModule(m){if(S.module===m)return;
+  if(S.module==='geq'&&S.geq.ring.active)stopRing('모듈 이동으로 중지');
+  S.module=m;S.preset=null;history.length=0;peqCurveDirty=true;
+  if(!MODULES[m].sources.includes(S.source)){const was=S.playing;if(was)stopSource();
+    S.source=MODULES[m].defSource;if(was)startSource();}
+  setAccent();renderTabs();renderSources();renderPresets();renderParams();renderMeterRow();
+  setActiveChain();setHint(MODULES[m].intro);}
+
+// ───────────────────────── 비주얼라이저 ─────────────────────────
+const scope=$('scope');
+let peqCurveDirty=true,peqCurveCache=null,peqFreqArr=null,peqMagTmp=null,peqPhaseTmp=null;
+
+function scopeCtx(){const dpr=window.devicePixelRatio||1,W=scope.clientWidth,H=scope.clientHeight;
+  if(scope.width!==Math.round(W*dpr)){scope.width=Math.round(W*dpr);scope.height=Math.round(H*dpr);}
+  const c=scope.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return{c,W,H};}
+
+// COMP: 파형 + GR 트레이스
+function drawComp(){const{c,W,H}=scopeCtx();
+  c.fillStyle='#101318';c.fillRect(0,0,W,H);
+  const grH=H*0.28,wfTop=grH+6,wfH=H-wfTop,mid=wfTop+wfH/2,colW=W/HISTORY_LEN;
+  c.strokeStyle='#2a2f38';c.lineWidth=1;
+  [6,12,18].forEach(db=>{const y=(db/GR_SCALE)*grH;c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();});
+  c.fillStyle='#5a6270';c.font="9px 'IBM Plex Mono',monospace";
+  c.fillText('GR',4,10);c.fillText('-6',W-18,(6/GR_SCALE)*grH-2);c.fillText('-12',W-22,(12/GR_SCALE)*grH-2);
+  c.beginPath();c.moveTo(0,mid);c.lineTo(W,mid);c.stroke();
+  const amp=v=>Math.sqrt(Math.min(v,1))*(wfH/2-2);
+  for(let i=0;i<history.length;i++){const x=W-(history.length-i)*colW,h=history[i];
+    c.fillStyle='rgba(120,128,140,0.55)';const ia=amp(h.ip);c.fillRect(x,mid-ia,Math.max(colW,1),ia*2);
+    c.fillStyle='rgba(92,200,255,0.85)';const oa=amp(h.op);c.fillRect(x,mid-oa,Math.max(colW,1),oa*2);}
+  c.beginPath();
+  for(let i=0;i<history.length;i++){const x=W-(history.length-i)*colW,y=Math.min(history[i].gr/GR_SCALE,1)*grH;
+    i===0?c.moveTo(x,y):c.lineTo(x,y);}
+  c.strokeStyle='#ffb454';c.lineWidth=1.6;c.stroke();
+  if(history.length){c.fillStyle='rgba(255,180,84,0.12)';c.lineTo(W,0);c.lineTo(W-history.length*colW,0);c.closePath();c.fill();}}
+
+// GATE: dB 엔벌로프 + threshold 라인 + 상태 스트립
+function drawGate(){const{c,W,H}=scopeCtx();
+  c.fillStyle='#101318';c.fillRect(0,0,W,H);
+  const stripH=10,top=stripH+4,bh=H-top,colW=W/HISTORY_LEN;
+  const y4db=db=>top+(1-clamp((db+60)/60,0,1))*bh;
+  c.strokeStyle='#2a2f38';c.lineWidth=1;c.font="9px 'IBM Plex Mono',monospace";
+  [-12,-24,-36,-48].forEach(db=>{const y=y4db(db);c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();
+    c.fillStyle='#5a6270';c.fillText(db,W-24,y-2);});
+  for(let i=0;i<history.length;i++){const x=W-(history.length-i)*colW,h=history[i];
+    c.fillStyle=h.open?'#4ade80':'#1c2126';c.fillRect(x,0,Math.max(colW,1),stripH);
+    const yi=y4db(h.ip);
+    c.fillStyle='rgba(120,128,140,0.5)';c.fillRect(x,yi,Math.max(colW,1),top+bh-yi);
+    const yo=y4db(h.op);
+    c.fillStyle='rgba(74,222,128,0.85)';c.fillRect(x,yo,Math.max(colW,1),2);}
+  const ty=y4db(S.gate.threshold);
+  c.strokeStyle='#4ade80';c.lineWidth=1.4;c.setLineDash([5,4]);
+  c.beginPath();c.moveTo(0,ty);c.lineTo(W,ty);c.stroke();c.setLineDash([]);
+  c.fillStyle='#4ade80';c.fillText('THR '+S.gate.threshold.toFixed(0)+'dB',4,ty-4);}
+
+// PEQ: FFT 배경 + 합성 커브 + 밴드 핸들
+const fftU8=new Uint8Array(1024);
+function xToFreq(x,W){return 20*Math.pow(1000,x/W);}
+function freqToX(f,W){return W*Math.log(f/20)/Math.log(1000);}
+function peqGainToY(g,H){return H/2-(g/18)*(H/2-10);}
+function calcPeqCurve(){const fs=A.chainNodes.peq.filters,N=180;
+  if(!peqFreqArr){peqFreqArr=new Float32Array(N);peqMagTmp=new Float32Array(N);peqPhaseTmp=new Float32Array(N);
+    for(let i=0;i<N;i++)peqFreqArr[i]=20*Math.pow(1000,i/(N-1));}
+  if(!peqCurveCache)peqCurveCache=new Float32Array(N);
+  peqCurveCache.fill(0);
+  fs.forEach(f=>{f.getFrequencyResponse(peqFreqArr,peqMagTmp,peqPhaseTmp);
+    for(let i=0;i<N;i++)peqCurveCache[i]+=lin2db(peqMagTmp[i]);});
+  peqCurveDirty=false;}
+function drawSpectrum(c,W,H,color){A.outAn.getByteFrequencyData(fftU8);
+  const nyq=A.ctx.sampleRate/2;
+  c.beginPath();c.moveTo(0,H);
+  for(let x=0;x<=W;x+=3){const f=xToFreq(x,W);const bin=clamp(Math.round(f/nyq*fftU8.length),0,fftU8.length-1);
+    c.lineTo(x,H-(fftU8[bin]/255)*(H-14));}
+  c.lineTo(W,H);c.closePath();c.fillStyle=color;c.fill();}
+function drawPeq(){const{c,W,H}=scopeCtx();
+  c.fillStyle='#101318';c.fillRect(0,0,W,H);
+  drawSpectrum(c,W,H,'rgba(51,64,79,0.55)');
+  c.strokeStyle='#242a33';c.lineWidth=1;c.font="9px 'IBM Plex Mono',monospace";c.fillStyle='#5a6270';
+  [100,1000,10000].forEach(f=>{const x=freqToX(f,W);c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();
+    c.fillText(f>=1000?(f/1000)+'k':f,x+3,H-4);});
+  [12,6,-6,-12].forEach(g=>{const y=peqGainToY(g,H);c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();});
+  const y0=peqGainToY(0,H);c.strokeStyle='#3a4150';c.beginPath();c.moveTo(0,y0);c.lineTo(W,y0);c.stroke();
+  if(A.ctx){if(peqCurveDirty)calcPeqCurve();
+    c.beginPath();
+    for(let i=0;i<peqCurveCache.length;i++){
+      const x=W*i/(peqCurveCache.length-1),y=peqGainToY(clamp(peqCurveCache[i],-19,19),H);
+      i===0?c.moveTo(x,y):c.lineTo(x,y);}
+    c.strokeStyle='#5cc8ff';c.lineWidth=2;c.stroke();
+    c.lineTo(W,y0);c.lineTo(0,y0);c.closePath();c.fillStyle='rgba(92,200,255,0.08)';c.fill();}
+  const names=['L','LM','HM','H'];
+  S.peq.bands.forEach((b,i)=>{const x=freqToX(b.freq,W),y=peqGainToY(b.type==='highpass'?0:b.gain,H);
+    c.beginPath();c.arc(x,y,i===S.peq.sel?9:6.5,0,7);
+    c.fillStyle=i===S.peq.sel?'#5cc8ff':'#233240';c.fill();
+    c.strokeStyle='#5cc8ff';c.lineWidth=1.5;c.stroke();
+    c.fillStyle=i===S.peq.sel?'#101318':'#5cc8ff';c.font="bold 9px 'IBM Plex Mono',monospace";
+    c.fillText(names[i],x-(names[i].length*2.6),y+3);});}
+
+// GEQ: RTA + 31밴드 게인 커브 (스코프 겸 오버뷰)
+function drawGeq(){const{c,W,H}=scopeCtx();
+  c.fillStyle='#101318';c.fillRect(0,0,W,H);
+  const hideRta=S.geq.ring.active&&!S.geq.rta;
+  if(A.ctx&&S.geq.rta)drawSpectrum(c,W,H,'rgba(78,54,68,0.5)');
+  if(hideRta){c.fillStyle='#5a6270';c.font="10px 'IBM Plex Mono',monospace";
+    c.fillText('RTA OFF — 귀로만 찾기',8,16);}
+  const[lo,hi]=geqWindow();
+  const bx=i=>freqToX(ISO[i],W);
+  c.fillStyle='rgba(232,121,160,0.12)';
+  c.fillRect(bx(lo)-5,0,bx(hi)-bx(lo)+10,H);
+  const y0=H/2;c.strokeStyle='#3a4150';c.beginPath();c.moveTo(0,y0);c.lineTo(W,y0);c.stroke();
+  c.font="9px 'IBM Plex Mono',monospace";c.fillStyle='#5a6270';
+  [100,1000,10000].forEach(f=>{const x=freqToX(f,W);c.fillText(f>=1000?(f/1000)+'k':f,x+2,H-4);});
+  c.beginPath();
+  for(let i=0;i<31;i++){const x=bx(i),y=y0-(S.geq.gains[i]/15)*(H/2-12);
+    i===0?c.moveTo(x,y):c.lineTo(x,y);}
+  c.strokeStyle='#e879a0';c.lineWidth=1.8;c.stroke();
+  for(let i=0;i<31;i++){const x=bx(i),y=y0-(S.geq.gains[i]/15)*(H/2-12);
+    c.beginPath();c.arc(x,y,i===S.geq.focus?4:2.2,0,7);
+    c.fillStyle=i===S.geq.focus?'#e879a0':'#8a5468';c.fill();}}
+
+// PEQ 커브 드래그 / GEQ 오버뷰 탭
+let dragBand=-1;
+scope.addEventListener('pointerdown',e=>{
+  const r=scope.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,W=r.width,H=r.height;
+  if(S.module==='peq'){
+    let best=-1,bd=28;
+    S.peq.bands.forEach((b,i)=>{const px=freqToX(b.freq,W),py=peqGainToY(b.type==='highpass'?0:b.gain,H);
+      const d=Math.hypot(px-x,py-y);if(d<bd){bd=d;best=i;}});
+    if(best>=0){dragBand=best;S.peq.sel=best;try{scope.setPointerCapture(e.pointerId);}catch(err){}renderParams();e.preventDefault();}
+  }else if(S.module==='geq'){
+    let best=0,bd=1e9;
+    for(let i=0;i<31;i++){const d=Math.abs(freqToX(ISO[i],W)-x);if(d<bd){bd=d;best=i;}}
+    S.geq.focus=best;renderFaders();}});
+scope.addEventListener('pointermove',e=>{
+  if(dragBand<0||S.module!=='peq')return;
+  const r=scope.getBoundingClientRect(),W=r.width,H=r.height;
+  const b=S.peq.bands[dragBand];
+  b.freq=clamp(xToFreq(clamp(e.clientX-r.left,0,W),W),20,20000);
+  if(b.type!=='highpass')b.gain=clamp((H/2-(e.clientY-r.top))/(H/2-10)*18,-15,15);
+  clearPreset();if(A.ctx)applyPeq();
+  const cells=document.querySelectorAll('#paramArea .knob-cell');cells.forEach(c=>{if(c.paint)c.paint();});});
+scope.addEventListener('pointerup',()=>{dragBand=-1;});
+
+// ───────────────────────── 메인 루프 ─────────────────────────
+const inBuf=new Float32Array(2048),outBuf=new Float32Array(2048);
+let frame=0,lastT=0;
+function loop(ts){
+  const a=A;if(!a.ctx){requestAnimationFrame(loop);return;}
+  const dt=lastT?Math.min((ts-lastT)/1000,0.1):0.016;lastT=ts;
+  a.inAn.getFloatTimeDomainData(inBuf);a.outAn.getFloatTimeDomainData(outBuf);
+  let ip=0,op=0;
+  for(let i=0;i<inBuf.length;i++){const vi=Math.abs(inBuf[i]);if(vi>ip)ip=vi;
+    const vo=Math.abs(outBuf[i]);if(vo>op)op=vo;}
+  const levelDb=lin2db(ip);
+  if(S.module==='gate')gateEngine(levelDb);
+  if(S.module==='geq')ringTick(dt);
+  const gr=S.module==='comp'?-a.chainNodes.comp.comp.reduction:0;
+  history.push({ip,op,gr,open:S.gate.open});
+  if(history.length>HISTORY_LEN)history.shift();
+  if(frame%4===0){
+    const clip=$('clip');if(clip)clip.classList.toggle('on',op>0.99);
+    if(S.module==='comp'){const gb=$('grBar'),gn=$('grNum');
+      if(gb)gb.style.width=(Math.min(gr/GR_SCALE,1)*100)+'%';
+      if(gn)gn.textContent='-'+gr.toFixed(1)+' dB';}
+    if(S.module==='gate'){const led=$('gateLed'),st=$('gateState');
+      if(led)led.classList.toggle('open',S.gate.open);
+      if(st){st.textContent=S.gate.open?'OPEN':'CLOSED';st.style.color=S.gate.open?'#4ade80':'#5a6270';}}
+    if(S.module==='geq'&&S.geq.ring.active){const rs=$('ringStatus');
+      if(rs)rs.textContent='링잉 레벨 상승 중… ('+(S.geq.ring.db.toFixed(0))+'dB) 시도한 밴드 '+S.geq.ring.attempts.size+'개';}}
+  frame++;
+  if(S.module==='comp')drawComp();
+  else if(S.module==='gate')drawGate();
+  else if(S.module==='peq')drawPeq();
+  else drawGeq();
+  requestAnimationFrame(loop);}
+
+// ───────────────────────── 트랜스포트 / 바이패스 ─────────────────────────
+$('startBtn').onclick=async()=>{
+  initAudio();await A.ctx.resume();
+  S.started=true;$('overlay').style.display='none';
+  applyAll();setActiveChain();applyBypass();
+  startSource();S.playing=true;paintPlay();
+  requestAnimationFrame(loop);};
+$('playBtn').onclick=()=>{if(!S.started)return;
+  if(S.playing){stopSource();S.playing=false;}
+  else{A.ctx.resume();startSource();S.playing=true;}
+  paintPlay();};
+function paintPlay(){const b=$('playBtn');
+  b.textContent=S.playing?'■ 정지':'▶ 재생';b.classList.toggle('playing',S.playing);}
+$('vol').oninput=e=>{S.volume=parseFloat(e.target.value);
+  if(A.master)A.master.gain.setTargetAtTime(S.volume,A.ctx.currentTime,0.02);};
+
+const bp=$('bypassBtn');
+function paintBypass(){const on=S.bypass||S.bypassLock;
+  bp.classList.toggle('on',on);
+  bp.textContent=on?'● 원본 듣는 중':'누르고 있으면 원본 (BYPASS)';
+  $('lockBtn').classList.toggle('on',S.bypassLock);
+  $('lockBtn').textContent=S.bypassLock?'바이패스 고정 해제':'바이패스 고정';}
+bp.addEventListener('pointerdown',()=>{S.bypass=true;applyBypass();paintBypass();});
+bp.addEventListener('pointerup',()=>{S.bypass=false;applyBypass();paintBypass();});
+bp.addEventListener('pointerleave',()=>{if(S.bypass){S.bypass=false;applyBypass();paintBypass();}});
+bp.addEventListener('contextmenu',e=>e.preventDefault());
+$('lockBtn').onclick=()=>{S.bypassLock=!S.bypassLock;applyBypass();paintBypass();};
+
+// PC 키보드 단축키
+window.addEventListener('keydown',e=>{
+  if(!S.started)return;
+  if(e.target&&e.target.tagName==='INPUT')return;
+  if(e.code==='Space'){e.preventDefault();$('playBtn').click();}
+  else if(e.code==='KeyB'&&!e.repeat){S.bypass=true;applyBypass();paintBypass();}
+  else if(/^Digit[1-4]$/.test(e.code)){switchModule(['comp','gate','peq','geq'][+e.code.slice(5)-1]);}
+  else if(e.code==='ArrowUp'){e.preventDefault();fineStep(1);}
+  else if(e.code==='ArrowDown'){e.preventDefault();fineStep(-1);}});
+window.addEventListener('keyup',e=>{
+  if(e.code==='KeyB'){S.bypass=false;applyBypass();paintBypass();}});
+
+// ───────────────────────── 초기 렌더 ─────────────────────────
+setAccent();renderTabs();renderSources();renderPresets();renderParams();renderMeterRow();
+setHint(MODULES.comp.intro);paintBypass();
+</script>
