@@ -69,8 +69,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
 /* 스코프 + 전달곡선 */
 .scope-wrap{display:block}
-canvas.scope{width:100%;height:180px;display:block;border-radius:4px;touch-action:none}
-#curveCv{display:none;border-radius:4px}
+canvas.scope{width:100%;height:200px;display:block;border-radius:4px;touch-action:none}
 .meter-row{display:flex;align-items:center;gap:10px;margin-top:8px;min-height:20px}
 .plabel{font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--dim)}
 .gr-bar-wrap{flex:1;height:12px;background:#0d0f12;border-radius:3px;overflow:hidden;border:1px solid var(--line)}
@@ -176,8 +175,6 @@ canvas.scope{width:100%;height:180px;display:block;border-radius:4px;touch-actio
   /* 캔버스는 절대배치로 레이아웃에서 분리 — 비트맵 크기가 레이아웃에 되먹임되는 것 차단 */
   .scope-wrap{flex:1;position:relative;min-height:240px;min-width:0}
   canvas.scope{position:absolute;top:0;left:0;width:100%;height:100%;min-height:0}
-  .scope-wrap.curved canvas.scope{left:262px;width:calc(100% - 262px)}
-  #curveCv.show{display:block;position:absolute;left:0;top:0;width:250px;height:100%;max-height:460px}
   #srcCard{grid-area:src}
   #bypassCard{grid-area:bypass}
   #presetCard{grid-area:presets}
@@ -236,7 +233,6 @@ canvas.scope{width:100%;height:180px;display:block;border-radius:4px;touch-actio
 
   <div class="card" id="scopeCard">
     <div class="scope-wrap" id="scopeWrap">
-      <canvas id="curveCv"></canvas>
       <canvas class="scope" id="scope"></canvas>
     </div>
     <div class="meter-row" id="meterRow"></div>
@@ -298,7 +294,7 @@ const MODULES={
   gate:{name:'GATE',num:'02',strip:'GATE — NOISE GATE',color:'#4ade80',stems:{bleed:1},
     intro:'킥 마이크에 하이햇이 -18dB로 새고 있어. THRESHOLD를 블리드보다 높고 킥보다 낮게 — 둘 사이에 끼워서 블리드만 지워봐.'},
   comp:{name:'COMP',num:'03',strip:'COMP — DYNAMICS',color:'#ffb454',stems:{drums:1,bass:1},
-    intro:'THRESHOLD를 내려 GR 미터를 움직여봐. 왼쪽 전달 곡선(PC)의 파란 점이 무릎을 넘는 순간이 압축의 시작. BYPASS로 원본과 즉시 비교.'},
+    intro:'파란 점이 지금 이 순간의 레벨이야. THRESHOLD 선을 내려 점이 무릎을 넘게 하면 곡선이 꺾인 만큼 눌리는 것 — GR 미터와 같이 봐. BYPASS로 원본과 즉시 비교.'},
   peq:{name:'PEQ',num:'04',strip:'PEQ — 4-BAND EQ',color:'#5cc8ff',stems:{pad:1},
     intro:'커브 위의 포인트를 직접 드래그해봐 (좌우=주파수, 상하=게인). "스윕 준비" 프리셋으로 대역별 캐릭터를 귀에 새기고, 🎧 퀴즈로 시험까지.'},
   geq:{name:'GEQ',num:'05',strip:'GEQ — 31-BAND',color:'#e879a0',stems:{pink:1},
@@ -365,7 +361,7 @@ const HINTS={
   comp:{threshold:'이 레벨을 넘는 순간부터 압축 시작. 내릴수록 GR 미터가 깊게 움직여. 먼저 GR이 -6dB 정도 움직일 때까지 내려보자.',
     ratio:'임계값을 넘친 만큼을 얼마나 줄일지. 4:1이면 4dB 초과분이 1dB만 나감. 1:1로 되돌리면 컴프가 사실상 꺼진 것.',
     knee:'임계값 근처에서 압축이 서서히 시작되는 폭. 넓을수록(soft knee) 자연스럽고, 0이면 전달 곡선이 칼같이 꺾여.',
-    attack:"신호가 넘친 뒤 압축이 다 걸리기까지의 시간. 늦추면 킥의 '탁'(트랜지언트)이 살아남아. 파형의 뾰족한 피크를 보면서 조절해봐.",
+    attack:"신호가 넘친 뒤 압축이 다 걸리기까지의 시간. 늦추면 킥의 '탁'(트랜지언트)이 살아남아. 귀로는 킥의 첫 타격감, 눈으로는 GR 미터의 반응 속도를 봐.",
     release:'신호가 내려간 뒤 압축이 풀리는 시간. 짧은 릴리즈 + 깊은 GR = 펌핑. 길게 하면 GR이 눌린 채 안 풀려.',
     makeup:'압축으로 줄어든 만큼 되키우기. 레벨 매칭 A/B가 켜져 있으면 음량 착시 없이 음색·다이내믹만 비교할 수 있어.'},
   gate:{threshold:'게이트가 열리는 기준선. 블리드(-18dB 햇)보다 높고 킥 피크보다 낮게 — 스코프의 점선을 회색 봉우리 사이에 끼워봐.',
@@ -394,8 +390,8 @@ const PRESETS={
   comp:{
     natural:{label:'내추럴',p:{threshold:-24,ratio:3,attack:0.01,release:0.25,knee:12,makeup:4},hint:'가장 흔한 세팅. 바이패스와 번갈아 들으면 다이내믹이 살짝 정돈된 정도만 느껴져야 정상.'},
     pump:{label:'펌핑',p:{threshold:-38,ratio:10,attack:0.002,release:0.22,knee:0,makeup:10},stems:{drums:1,bass:1},hint:"킥이 칠 때마다 베이스가 '숨을 쉬듯' 눌렸다 부풀어. GR 미터가 킥에 맞춰 출렁이는 것도 확인."},
-    punch:{label:'펀치',p:{threshold:-30,ratio:6,attack:0.025,release:0.12,knee:0,makeup:6},hint:"어택을 늦춰 첫 '탁'은 통과시키고 몸통만 누르는 세팅. 파형에서 뾰족한 피크가 살아남는 걸 봐."},
-    limiter:{label:'리미터',p:{threshold:-12,ratio:20,attack:0.0005,release:0.05,knee:0,makeup:3},hint:'20:1 + 초고속 어택 = 벽. 전달 곡선이 수평으로 꺾이고 파형 위가 평평해져.'},
+    punch:{label:'펀치',p:{threshold:-30,ratio:6,attack:0.025,release:0.12,knee:0,makeup:6},hint:"어택을 늦춰 첫 '탁'은 통과시키고 몸통만 누르는 세팅. 킥 순간마다 GR이 한 박자 늦게 걸리는 걸 미터로 확인해봐."},
+    limiter:{label:'리미터',p:{threshold:-12,ratio:20,attack:0.0005,release:0.05,knee:0,makeup:3},hint:'20:1 + 초고속 어택 = 벽. 곡선이 THR에서 수평으로 꺾여 — 점이 아무리 오른쪽으로 가도 출력이 안 올라가.'},
     glue:{label:'글루',p:{threshold:-20,ratio:2,attack:0.03,release:0.3,knee:30,makeup:3},hint:'낮은 레이시오 + 넓은 니. 티 안 나게 전체가 하나로 붙는 느낌. 버스 컴프의 기본.'},
   },
   gate:{
@@ -1009,7 +1005,7 @@ function renderMeterRow(){const mr=$('meterRow'),lg=$('legendRow');mr.innerHTML=
   if(S.module==='comp'){
     mr.innerHTML='<span class="plabel">GR</span><div class="gr-bar-wrap"><div class="gr-bar" id="grBar"></div></div>'+
       '<span class="gr-num" id="grNum">-0.0 dB</span><span class="clip" id="clip">CLIP</span>';
-    leg([['#78808c','입력'],['#5cc8ff','출력'],['#ffb454','― GR'],['#4a90e2','◀ 전달 곡선(PC)']]);
+    leg([['#4a90e2','전달 곡선'],['#565e6a','┄ 1:1 기준선'],['#5cc8ff','● 현재 레벨'],['#ffb454','┆ THR']]);
   }else if(S.module==='gate'){
     mr.innerHTML='<span class="led" id="gateLed"><span class="bulb"></span>GATE</span>'+
       '<span class="mono" id="gateState" style="font-size:11px;color:var(--dim)">CLOSED</span>'+
@@ -1042,36 +1038,53 @@ function switchModule(m){if(S.module===m)return;
   S.module=m;S.preset=null;history.length=0;peqCurveDirty=true;
   S.stems={...MODULES[m].stems};
   setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();
-  setActiveChain();updateSources();updateCurvePane();
+  setActiveChain();updateSources();
   setHint(MODULES[m].intro);}
-function updateCurvePane(){const on=S.module==='comp'||S.module==='gate';
-  $('curveCv').classList.toggle('show',on);
-  $('scopeWrap').classList.toggle('curved',on);}
 
 // ───────── 비주얼라이저 ─────────
-const scope=$('scope'),curveCv=$('curveCv');
+const scope=$('scope');
 let peqCurveDirty=true,peqCurveCache=null,peqFreqArr=null,peqMagTmp=null,peqPhaseTmp=null;
 function cvCtx(cv){const dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
   const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);return{c,W,H};}
 
+// COMP: WING 스타일 전달 곡선 메인 뷰 (입력→출력 매핑 + 라이브 도트 + 축 미터)
 function drawComp(){const{c,W,H}=cvCtx(scope);
   c.fillStyle='#0c0e11';c.fillRect(0,0,W,H);
-  const grH=H*0.28,wfTop=grH+6,wfH=H-wfTop,mid=wfTop+wfH/2,colW=W/HISTORY_LEN;
-  c.strokeStyle='#23262b';c.lineWidth=1;
-  [6,12,18].forEach(db=>{const y=(db/GR_SCALE)*grH;c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();});
-  c.fillStyle='#565e6a';c.font="9px 'IBM Plex Mono',monospace";
-  c.fillText('GR',4,10);c.fillText('-6',W-18,(6/GR_SCALE)*grH-2);c.fillText('-12',W-22,(12/GR_SCALE)*grH-2);
-  c.beginPath();c.moveTo(0,mid);c.lineTo(W,mid);c.stroke();
-  const amp=v=>Math.sqrt(Math.min(v,1))*(wfH/2-2);
-  for(let i=0;i<history.length;i++){const x=W-(history.length-i)*colW,h=history[i];
-    c.fillStyle='rgba(120,128,140,0.5)';const ia=amp(h.ip);c.fillRect(x,mid-ia,Math.max(colW,1),ia*2);
-    c.fillStyle='rgba(92,200,255,0.85)';const oa=amp(h.op);c.fillRect(x,mid-oa,Math.max(colW,1),oa*2);}
+  const mL=36,mB=24,mT=12,mR=14,pw=W-mL-mR,ph=H-mT-mB;
+  const IN0=-60,OUT0=-60,OUT1=6;
+  const x4=db=>mL+(clamp(db,IN0,0)-IN0)/(0-IN0)*pw;
+  const y4=db=>mT+(1-(clamp(db,OUT0,OUT1)-OUT0)/(OUT1-OUT0))*ph;
+  c.strokeStyle='#1e2126';c.lineWidth=1;c.font="9px 'IBM Plex Mono',monospace";
+  [-40,-20,0].forEach(db=>{
+    const x=x4(db);c.beginPath();c.moveTo(x,mT);c.lineTo(x,mT+ph);c.stroke();
+    c.fillStyle='#565e6a';c.fillText(db,x-8,H-8);
+    const y=y4(db);c.beginPath();c.moveTo(mL,y);c.lineTo(mL+pw,y);c.stroke();
+    c.fillText(db,6,y+3);});
+  c.strokeStyle='#2c3138';c.setLineDash([3,4]);
+  c.beginPath();c.moveTo(x4(-60),y4(-60));c.lineTo(x4(0),y4(0));c.stroke();c.setLineDash([]);
+  // THRESHOLD 마커
+  const tx=x4(S.comp.threshold);
+  c.strokeStyle='rgba(255,180,84,0.4)';c.setLineDash([4,4]);
+  c.beginPath();c.moveTo(tx,mT);c.lineTo(tx,mT+ph);c.stroke();c.setLineDash([]);
+  c.fillStyle='#ffb454';c.fillText('THR',tx-10,mT+10);
+  // 전달 곡선
   c.beginPath();
-  for(let i=0;i<history.length;i++){const x=W-(history.length-i)*colW,y=Math.min(history[i].gr/GR_SCALE,1)*grH;
-    i===0?c.moveTo(x,y):c.lineTo(x,y);}
-  c.strokeStyle='#ffb454';c.lineWidth=1.6;c.stroke();
-  if(history.length){c.fillStyle='rgba(255,180,84,0.12)';c.lineTo(W,0);c.lineTo(W-history.length*colW,0);c.closePath();c.fill();}}
+  for(let i=0;i<=120;i++){const x=-60+i*0.5;
+    i===0?c.moveTo(x4(x),y4(compTransfer(x))):c.lineTo(x4(x),y4(compTransfer(x)));}
+  c.strokeStyle='#4a90e2';c.lineWidth=2.5;c.lineJoin='round';c.stroke();
+  // 라이브 도트 + 축 미터 + 투영선
+  const last=history[history.length-1];
+  if(last){const inDb=last.ldb,outDb=compTransfer(inDb);
+    const dx=x4(inDb),dy=y4(outDb);
+    c.strokeStyle='rgba(92,200,255,0.25)';c.lineWidth=1;c.setLineDash([2,3]);
+    c.beginPath();c.moveTo(dx,dy);c.lineTo(dx,mT+ph);c.stroke();
+    c.beginPath();c.moveTo(dx,dy);c.lineTo(mL,dy);c.stroke();c.setLineDash([]);
+    c.fillStyle='rgba(120,128,140,0.7)';c.fillRect(mL,H-14,clamp(dx-mL,0,pw),4); // 입력 미터 (하단)
+    c.fillStyle='rgba(92,200,255,0.7)';c.fillRect(mL-12,dy,4,mT+ph-dy);          // 출력 미터 (좌측)
+    c.beginPath();c.arc(dx,dy,5.5,0,7);c.fillStyle='#5cc8ff';
+    c.shadowColor='#5cc8ff';c.shadowBlur=10;c.fill();c.shadowBlur=0;}
+  c.fillStyle='#565e6a';c.fillText('TRANSFER',mL+4,mT+10);}
 
 function drawGate(){const{c,W,H}=cvCtx(scope);
   c.fillStyle='#0c0e11';c.fillRect(0,0,W,H);
@@ -1098,28 +1111,6 @@ function compTransfer(x){const p=S.comp,T=p.threshold,R=p.ratio,W=p.knee;
   else if(W>0&&2*Math.abs(x-T)<=W)y=x+(1/R-1)*Math.pow(x-T+W/2,2)/(2*W);
   else y=x>T?T+(x-T)/R:x;
   return y+p.makeup;}
-function gateTransfer(x){const p=S.gate,T=p.threshold;
-  if(x>=T)return x;
-  if(x>=T-6)return x+p.range*(T-x)/6;
-  return x+p.range;}
-function drawCurve(){const{c,W,H}=cvCtx(curveCv);
-  c.fillStyle='#0c0e11';c.fillRect(0,0,W,H);
-  const x4=db=>((db+60)/60)*W, y4=db=>H-((clamp(db,-60,6)+60)/66)*H;
-  c.strokeStyle='#23262b';c.lineWidth=1;c.font="8.5px 'IBM Plex Mono',monospace";c.fillStyle='#565e6a';
-  [-40,-20,0].forEach(db=>{const x=x4(db);c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();c.fillText(db,x+2,H-3);
-    const y=y4(db);c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();c.fillText(db,2,y-2);});
-  c.strokeStyle='#2c3138';c.setLineDash([3,4]);
-  c.beginPath();c.moveTo(x4(-60),y4(-60));c.lineTo(x4(6),y4(6));c.stroke();c.setLineDash([]);
-  const fn=S.module==='comp'?compTransfer:gateTransfer;
-  c.beginPath();
-  for(let i=0;i<=120;i++){const x=-60+i*0.5;
-    i===0?c.moveTo(x4(x),y4(fn(x))):c.lineTo(x4(x),y4(fn(x)));}
-  c.strokeStyle='#4a90e2';c.lineWidth=2;c.stroke();
-  const last=history[history.length-1];
-  if(last){const xd=last.ldb;
-    c.beginPath();c.arc(x4(xd),y4(fn(xd)),4.5,0,7);
-    c.fillStyle='#5cc8ff';c.fill();}
-  c.fillStyle='#565e6a';c.fillText(S.module==='comp'?'TRANSFER':'GATE CURVE',4,10);}
 
 const fftU8=new Uint8Array(1024);
 function xToFreq(x,W){return 20*Math.pow(1000,x/W);}
@@ -1335,7 +1326,6 @@ function loop(ts){
   else if(S.module==='gain')drawGain();
   else if(S.module==='pan')drawPan();
   else drawPhase();
-  if((S.module==='comp'||S.module==='gate')&&curveCv.clientWidth>0)drawCurve();
   requestAnimationFrame(loop);}
 
 // ───────── 트랜스포트 / 바이패스 ─────────
@@ -1386,6 +1376,6 @@ window.addEventListener('keyup',e=>{
   if(e.code==='KeyB'){S.bypass=false;applyBypass();paintBypass();}});
 
 // ───────── 초기 렌더 ─────────
-setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();updateCurvePane();
+setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();
 setHint(MODULES.comp.intro);paintBypass();
 </script>
