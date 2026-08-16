@@ -290,7 +290,7 @@ canvas.scope{width:100%;height:200px;display:block;border-radius:4px;touch-actio
   </div>
 
   <p class="foot">Web Audio 기반 학습 도구 · WING/X32 채널 프로세싱과 동작 원리 동일 (디텍터·필터 캐릭터는 다를 수 있음) · 하울링 시뮬은 게인 상한 + 안전 리미터로 보호
-  <span class="kbd-help"><b>Space</b> 재생 · <b>B</b> 홀드=바이패스 · <b>1–7</b> 모듈 · <b>↑↓</b> 미세조정 · <b>휠</b>=파라미터 (<b>Shift</b>=미세)</span></p>
+  <span class="kbd-help"><b>Space</b> 재생 · <b>B</b> 홀드=바이패스 · <b>1–8</b> 모듈 · <b>↑↓</b> 미세조정 · <b>휠</b>=파라미터 (<b>Shift</b>=미세)</span></p>
 </div>
 
 <script>
@@ -316,7 +316,7 @@ const monGainOf=m=>ST.monGain[m]!=null?ST.monGain[m]:(m==='gain'?-6:0);
 function saveST(){try{localStorage.setItem('fxtrainer2',JSON.stringify(ST));}catch(e){}}
 
 // ───────── 모듈 정의 (시그널 체인 순서) ─────────
-const ORDER=['gain','gate','comp','peq','geq','pan','phase'];
+const ORDER=['gain','gate','comp','peq','geq','pan','phase','db'];
 const MODULES={
   gain:{name:'GAIN',num:'01',strip:'GAIN — INPUT STAGE',color:'#f2c200',stems:{drums:1,bass:1},
     intro:'프리앰프 미터의 피크를 -18~-9 존(초록 박스)에 맞춰봐. 게인이 부족하면 페이더로 때우게 되고 → 노이즈가 올라와. 게인이 넘치면 클립 — 페이더로도 못 고쳐.'},
@@ -332,6 +332,8 @@ const MODULES={
     intro:'PAN을 돌리며 고니오미터(대각선 그림)를 봐. 센터=세로선, L/R로 갈수록 기울어져. PAN LAW로 센터 보상(-3/-6/0dB)의 차이도 들어봐. 퀴즈로 귀 테스트!'},
   phase:{name:'PHASE',num:'07',strip:'PHASE — POLARITY & TIME',color:'#b48cff',stems:{pad:1},
     intro:'마이크 2개가 같은 소스를 잡는 상황. DELAY(거리차)를 올리면 스펙트럼에 빗살(콤 필터)이 생겨. ø INV + 0ms = 완전 캔슬 — 위상의 힘을 3초 만에 체감.'},
+  db:{name:'dB',num:'08',strip:'dB — LEVEL LAB',color:'#63d6c4',stems:{pad:1},
+    intro:'데시벨 개념 실험실. 아래 프리셋으로 3가지 모드 전환 — 스케일(dBFS·헤드룸), 라우드니스(+10dB=체감 2배), 거리(2배 멀어지면 -6dB). LEVEL을 움직이며 귀와 눈, OUT 미터로 동시에 확인해.'},
 };
 const TAB_ICONS={
   gain:'<svg viewBox="0 0 22 14"><path d="M2 12 L11 12 L11 2 M6 7 L16 7 M16 12 L20 12"/></svg>',
@@ -341,6 +343,7 @@ const TAB_ICONS={
   geq:'<svg viewBox="0 0 22 14"><path d="M2.5 13V8 M7 13V2.5 M11.5 13V5.5 M16 13V9 M20 13V4"/></svg>',
   pan:'<svg viewBox="0 0 22 14"><path d="M11 13 L11 1 M11 13 L3 5 M11 13 L19 5"/></svg>',
   phase:'<svg viewBox="0 0 22 14"><path d="M1 7 C4 1 7 1 10 7 C13 13 16 13 19 7 M21 1 L21 13"/></svg>',
+  db:'<svg viewBox="0 0 22 14"><path d="M2 13V4 M2 4H7 Q10 4 10 8.5 Q10 13 7 13H2 M15 2V13 M15 13H19"/></svg>',
 };
 
 // ───────── 스템 소스 ─────────
@@ -384,6 +387,9 @@ const PEQ_BAND_PARAMS=[
   {k:'gain',label:'GAIN',vc:'w',min:-15,max:15,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' dB'},
   {k:'q',label:'Q',vc:'o',log:[0.3,10],fmt:v=>v.toFixed(2)},
 ];
+const DB_LEVEL_PARAMS=[{k:'level',label:'LEVEL',vc:'w',min:-60,max:0,fmt:v=>(v>=0?'+':'')+v.toFixed(1)+' dBFS'}];
+const DB_DIST_PARAMS=[{k:'dist',label:'DISTANCE',vc:'b',log:[0.5,32],fmt:v=>v.toFixed(1)+' m'}];
+const dbDefs=()=>S.db.mode==='dist'?DB_DIST_PARAMS:DB_LEVEL_PARAMS;
 
 // ───────── 힌트 ─────────
 const HINTS={
@@ -412,6 +418,8 @@ const HINTS={
     type:'LOW 밴드를 쉘프↔HPF 전환. HPF는 그 아래를 통째로 잘라 — 보컬 저역 럼블 제거의 기본.'},
   geq:{fader:'1/3옥타브 한 칸. 옆 밴드와 겹치는 스커트가 있어 이웃도 살짝 움직여.',
     ring:'무작위 대역에서 공진이 자라는 중! RTA OFF면 순수 청감 훈련. 틀린 밴드를 내려도 링잉은 계속 커져.'},
+  db:{level:'출력 레벨(dBFS). 0dBFS가 디지털 천장 — 넘으면 클립. OUT 미터가 같이 움직여. BYPASS(원본 0dB)와 번갈아 들으며 +10dB가 얼마나 큰지 체감해봐.',
+    dist:'음원과의 거리. 2배 멀어질 때마다 -6dB(음압 1/4). 스피커에서 1m→2m→4m 물러나는 걸 귀로 들어봐 — 생각보다 많이 안 줄지?'},
 };
 
 // ───────── 프리셋 ─────────
@@ -459,6 +467,11 @@ const PRESETS={
     vocal:{label:'보컬 명료도',hint:'250~400Hz 컷 + 2.5~4kHz 부스트. 패드 소스로 BYPASS와 비교해봐.'},
     ring:{label:'🔴 링아웃 훈련',hint:'무작위 대역에서 공진이 자라기 시작! 그 밴드를 -6dB 이상 컷하면 잡힌다.'},
   },
+  db:{
+    scale:{label:'① 스케일 dBFS',mode:'scale',hint:'디지털 레벨 눈금. 0dBFS=천장(넘으면 클립), 그 아래가 헤드룸, 맨 아래가 노이즈 플로어. LEVEL을 올려 천장에 붙여보고, 헤드룸이 줄어드는 걸 봐.'},
+    loud:{label:'② 라우드니스',mode:'loud',hint:'"2배 크게"는 +10dB야 (파워로는 10배!). +3dB=파워 2배지만 체감은 찔끔. LEVEL을 움직이며 기준 대비 체감/파워/진폭 배수를 확인해.'},
+    dist:{label:'③ 거리 역제곱',mode:'dist',hint:'거리가 2배가 되면 -6dB(음압 1/4). 1→2→4→8m로 물러나며 들어봐. 스피커 가까이의 위험함, 멀리서 안 들리는 이유가 여기 있어.'},
+  },
 };
 
 // ───────── 상태 ─────────
@@ -471,6 +484,7 @@ const S={
   gain:{pad:0,pre:24,fader:0},
   pan:{pan:0,law:'ep'},
   phase:{delay:0,pol:1,lvl2:0.8},
+  db:{mode:'scale',level:-12,dist:1},
   peq:{sel:1,bands:[
     {type:'lowshelf',freq:100,gain:0,q:0.71},{type:'peaking',freq:400,gain:0,q:1},
     {type:'peaking',freq:2500,gain:0,q:1},{type:'highshelf',freq:8000,gain:0,q:0.71}]},
@@ -552,6 +566,10 @@ function initAudio(){
    cin.connect(delay);delay.connect(pol);pol.connect(lvl2);lvl2.connect(sum);
    sum.connect(wet);
    chainIn.phase=cin;chainNodes.phase={delay,pol,lvl2};}
+  // dB LAB (레벨/거리 게인)
+  {const cin=g(0),lvl=g(db2lin(-12));
+   busIn.connect(cin);cin.connect(lvl);lvl.connect(wet);
+   chainIn.db=cin;chainNodes.db={lvl};}
   wet.connect(outBus);
 
   // 노이즈/핑크/KS 버퍼
@@ -701,7 +719,10 @@ function applyPeq(){const fs=A.chainNodes.peq.filters,t=A.ctx.currentTime;
     f.Q.setTargetAtTime(b.q,t,0.01);});
   peqCurveDirty=true;}
 function applyGeqBand(i){A.chainNodes.geq.filters[i].gain.setTargetAtTime(S.geq.gains[i],A.ctx.currentTime,0.02);}
-function applyAll(){if(!A.ctx)return;applyComp();applyGain();applyPan();applyPhase();applyPeq();
+function applyDb(){const n=A.chainNodes.db,t=A.ctx.currentTime;
+  const g=S.db.mode==='dist'?1/Math.max(S.db.dist,0.01):db2lin(S.db.level);
+  n.lvl.gain.setTargetAtTime(clamp(g,0,4),t,0.02);}
+function applyAll(){if(!A.ctx)return;applyComp();applyGain();applyPan();applyPhase();applyPeq();applyDb();
   S.geq.gains.forEach((v,i)=>applyGeqBand(i));}
 function setActiveChain(){if(!A.ctx)return;const t=A.ctx.currentTime;
   for(const m in A.chainIn)A.chainIn[m].gain.setTargetAtTime(m===S.module?1:0,t,0.01);
@@ -713,7 +734,7 @@ function setActiveChain(){if(!A.ctx)return;const t=A.ctx.currentTime;
   if(S.module!=='gain'&&gn.noiseSrc){try{gn.noiseSrc.stop();gn.noiseSrc.disconnect();}catch(e){}gn.noiseSrc=null;}}
 function applyBypass(){if(!A.ctx)return;const t=A.ctx.currentTime,on=S.bypass||S.bypassLock;
   A.wet.gain.setTargetAtTime(on?0:1,t,0.008);
-  A.dry.gain.setTargetAtTime(on?(S.match?A.trim:1):0,t,0.008);}
+  A.dry.gain.setTargetAtTime(on?((S.match&&S.module!=='db')?A.trim:1):0,t,0.008);}
 
 // ───────── GATE 엔진 ─────────
 function gateEngine(levelDb){const p=S.gate,{gate}=A.chainNodes.gate,now=A.ctx.currentTime;
@@ -875,6 +896,7 @@ function applyPreset(k){const pr=PRESETS[S.module][k];S.preset=k;
     else if(k==='vocal')S.geq.gains=ISO.map(f=>(f>=250&&f<=400)?-3:(f>=2500&&f<=4000)?3:0);
     else if(k==='ring'){startRing();renderPresets();renderParams();return;}
     if(A.ctx)S.geq.gains.forEach((v,i)=>applyGeqBand(i));}
+  else if(S.module==='db'){S.db.mode=pr.mode;if(A.ctx)applyDb();renderMeterRow();}
   if(pr.stems){S.stems={...pr.stems};renderStems();updateSources();}
   setHint('🎧 '+pr.hint);renderPresets();renderParams();}
 
@@ -936,14 +958,15 @@ function clearFine(){fineCtx=null;$('fine').classList.remove('on');}
 
 // ── 파라미터 영역 ──
 const MODULE_PARAMS={comp:COMP_PARAMS,gate:GATE_PARAMS,gain:GAIN_PARAMS,pan:PAN_PARAMS,phase:PHASE_PARAMS};
-const MODULE_APPLY={comp:()=>applyComp(),gate:()=>{},gain:()=>applyGain(),pan:()=>applyPan(),phase:()=>applyPhase()};
+const MODULE_APPLY={comp:()=>applyComp(),gate:()=>{},gain:()=>applyGain(),pan:()=>applyPan(),phase:()=>applyPhase(),db:()=>applyDb()};
+function defsFor(m){return m==='db'?dbDefs():MODULE_PARAMS[m];}
 function renderParams(){const area=$('paramArea');area.innerHTML='';clearFine();
-  if(MODULE_PARAMS[S.module]){
-    const defs=MODULE_PARAMS[S.module],st=S[S.module];
+  if(defsFor(S.module)){
+    const defs=defsFor(S.module),st=S[S.module];
     const strip=document.createElement('div');strip.className='param-strip';
     defs.forEach(def=>{strip.appendChild(makeParam(def,
       ()=>st[def.k],
-      v=>{st[def.k]=v;clearPreset();
+      v=>{st[def.k]=v;if(S.module!=='db')clearPreset();
         if(A.ctx)MODULE_APPLY[S.module]();
         setHint(HINTS[S.module][def.k]);
         if(S.module==='comp')setDynView((def.k==='attack'||def.k==='release')?'env':'curve');}));});
@@ -1067,6 +1090,10 @@ function renderMeterRow(){const mr=$('meterRow'),lg=$('legendRow');mr.innerHTML=
   }else if(S.module==='peq'){
     mr.innerHTML='<span class="plabel" style="flex:1">포인트 드래그 · 좌우=FREQ / 상하=GAIN</span><span class="clip" id="clip">CLIP</span>';
     leg([['#33404f','스펙트럼(출력)'],['#5cc8ff','EQ 커브'],['#5cc8ff','● 밴드 포인트']]);
+  }else if(S.module==='db'){
+    const md={scale:'dBFS 눈금 · 0=천장, 아래=헤드룸',loud:'+10dB=체감 2배 · +3dB=파워 2배',dist:'거리 2배 = -6dB (음압 1/4)'}[S.db.mode];
+    mr.innerHTML='<span class="plabel" style="flex:1">'+md+'</span><span class="clip" id="clip">CLIP</span>';
+    leg([['#63d6c4','현재 레벨/거리'],['#565e6a','기준·눈금'],['#f2c200','2배 지점']]);
   }else{
     mr.innerHTML='<span class="plabel" style="flex:1">그래프 탭 = 해당 대역 확대</span><span class="clip" id="clip">CLIP</span>';
     leg([['#3a3340','RTA(출력)'],['#e879a0','밴드 게인 커브']]);
@@ -1076,7 +1103,7 @@ function switchModule(m){if(S.module===m)return;
   if(S.module==='geq'&&S.geq.ring.active)stopRing('모듈 이동으로 중지');
   if(S.module==='peq'&&S.peqQuiz.on)stopPeqQuiz();
   if(S.module==='pan'&&S.panQuiz.on)stopPanQuiz();
-  S.module=m;S.preset=null;history.length=0;peqCurveDirty=true;
+  S.module=m;S.preset=(m==='db')?S.db.mode:null;history.length=0;peqCurveDirty=true;
   S.stems={...MODULES[m].stems};
   setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();
   setActiveChain();updateSources();paintMon();applyMonTrim();
@@ -1339,6 +1366,74 @@ function drawPhase(){const{c,W,H}=cvCtx(scope);
   c.fillStyle='#8b93a1';c.font="10px 'IBM Plex Mono',monospace";
   c.fillText('DELAY '+S.phase.delay.toFixed(1)+'ms · '+(S.phase.pol<0?'ø INV':'NORM'),8,16);}
 
+// dB LAB 시각화
+function drawDb(){const{c,W,H}=cvCtx(scope);
+  c.fillStyle='#0c0e11';c.fillRect(0,0,W,H);
+  if(S.db.mode==='scale')drawDbScale(c,W,H);
+  else if(S.db.mode==='loud')drawDbLoud(c,W,H);
+  else drawDbDist(c,W,H);}
+function drawDbScale(c,W,H){
+  const mL=54,mT=18,mB=18,bw=Math.min(120,W*0.32),ph=H-mT-mB;
+  const y=db=>mT+(clamp(-db,0,60)/60)*ph;
+  c.fillStyle='rgba(255,92,92,0.10)';c.fillRect(mL,y(0),bw,y(-3)-y(0));
+  c.fillStyle='rgba(70,217,95,0.06)';c.fillRect(mL,y(-3),bw,y(-24)-y(-3));
+  c.fillStyle='rgba(120,128,140,0.05)';c.fillRect(mL,y(-60),bw,y(-45)-y(-60));
+  c.font="9px 'IBM Plex Mono',monospace";
+  for(let db=0;db>=-60;db-=6){const yy=y(db);
+    c.strokeStyle='#1e2126';c.beginPath();c.moveTo(mL,yy);c.lineTo(mL+bw,yy);c.stroke();
+    c.fillStyle='#565e6a';c.fillText(db,4,yy+3);}
+  const lv=S.db.level,ylv=y(lv);
+  const grad=c.createLinearGradient(0,y(-60),0,y(0));
+  grad.addColorStop(0,'#46d95f');grad.addColorStop(0.75,'#f2c200');grad.addColorStop(1,'#ff5c5c');
+  c.fillStyle=grad;c.fillRect(mL,ylv,bw,y(-60)-ylv);
+  c.fillStyle='#e2ddd2';c.fillRect(mL,ylv-1,bw,2);
+  c.font="10px 'IBM Plex Mono',monospace";c.fillStyle='#ff5c5c';c.fillText('0 dBFS · 천장(클립)',mL+bw+10,y(0)+4);
+  c.fillStyle='#8b93a1';c.fillText('-18 · 노멀 목표',mL+bw+10,y(-18)+4);
+  c.fillText('노이즈 플로어',mL+bw+10,y(-54)+4);
+  c.fillStyle='#63d6c4';c.font="12px 'IBM Plex Mono',monospace";
+  c.fillText('LEVEL '+lv.toFixed(1)+' dBFS',mL+bw+10,y(lv)+4);
+  c.fillStyle='#565e6a';c.font="10px 'IBM Plex Mono',monospace";
+  c.fillText('헤드룸 '+(-lv).toFixed(1)+' dB  ·  다이내믹레인지 '+(lv+60).toFixed(0)+' dB',mL,H-4);}
+function drawDbLoud(c,W,H){
+  const mL=20,mR=20,mT=26,mB=42,pw=W-mL-mR,ph=H-mT-mB;
+  const D=[-20,-10,0,10,20],lbl={'-20':'¼×','-10':'½×','0':'기준 1×','10':'2×','20':'4×'};
+  const y=d=>mT+ph-((clamp(d,-24,24)+24)/48)*ph;
+  D.forEach(d=>{const yy=y(d);c.strokeStyle=d===0?'#3a4150':'#1e2126';c.beginPath();c.moveTo(mL,yy);c.lineTo(mL+pw,yy);c.stroke();
+    c.fillStyle=d===10||d===-10?'#f2c200':'#565e6a';c.font="9px 'IBM Plex Mono',monospace";
+    c.fillText((d>0?'+':'')+d+'dB',mL,yy-3);c.fillText(lbl[d],mL+pw-30,yy-3);});
+  const delta=S.db.level;
+  const bx=mL+pw*0.32,cx=mL+pw*0.62,bw=50;
+  c.fillStyle='#3a4150';c.fillRect(bx,y(0),bw,mT+ph-y(0));
+  c.fillStyle='#8b93a1';c.font="9px 'IBM Plex Mono',monospace";c.fillText('기준',bx+6,mT+ph+12);
+  const cy=y(delta);
+  c.fillStyle='#63d6c4';c.fillRect(cx,Math.min(cy,y(0)),bw,Math.abs(cy-y(0))||2);
+  c.fillStyle='#63d6c4';c.fillText('현재',cx+6,mT+ph+12);
+  const pwR=Math.pow(10,delta/10),amp=Math.pow(10,delta/20),loud=Math.pow(2,delta/10);
+  c.font="10px 'IBM Plex Mono',monospace";c.fillStyle='#e2ddd2';
+  const fx=v=>v>=1?v.toFixed(v>=10?0:2)+'×':'1/'+(1/v).toFixed(1);
+  c.fillText('Δ '+(delta>0?'+':'')+delta.toFixed(1)+'dB → 체감 '+fx(loud)+' · 파워 '+fx(pwR)+' · 진폭 '+fx(amp),mL,14);
+  c.fillStyle='#565e6a';c.fillText('"2배 크게" = +10dB (파워 10배!) · +3dB=파워2배(체감은 찔끔)',mL,H-4);}
+function drawDbDist(c,W,H){
+  const mL=40,mR=16,mT=20,mB=30,pw=W-mL-mR,ph=H-mT-mB;
+  const D=[0.5,1,2,4,8,16,32];
+  const x=d=>mL+(fromLog(clamp(d,0.5,32),0.5,32))*pw;
+  const lvl=d=>-20*Math.log10(d);
+  const y=db=>mT+(clamp(-db,0,36)/36)*ph;
+  for(let db=0;db>=-36;db-=6){const yy=y(db);c.strokeStyle='#1e2126';c.beginPath();c.moveTo(mL,yy);c.lineTo(mL+pw,yy);c.stroke();
+    c.fillStyle='#565e6a';c.font="9px 'IBM Plex Mono',monospace";c.fillText(db,4,yy+3);}
+  c.beginPath();for(let i=0;i<=100;i++){const d=toLog(i/100,0.5,32);i===0?c.moveTo(x(d),y(lvl(d))):c.lineTo(x(d),y(lvl(d)));}
+  c.strokeStyle='#63d6c4';c.lineWidth=2;c.stroke();
+  D.filter(d=>d>=1).forEach(d=>{const px=x(d),py=y(lvl(d));
+    c.fillStyle='#f2c200';c.beginPath();c.arc(px,py,2.5,0,7);c.fill();
+    c.fillStyle='#565e6a';c.font="9px 'IBM Plex Mono',monospace";c.fillText(d+'m',px-6,H-4);});
+  const d=S.db.dist,px=x(d),py=y(lvl(d));
+  c.strokeStyle='rgba(99,214,196,0.3)';c.setLineDash([2,3]);
+  c.beginPath();c.moveTo(px,mT);c.lineTo(px,mT+ph);c.stroke();
+  c.beginPath();c.moveTo(mL,py);c.lineTo(px,py);c.stroke();c.setLineDash([]);
+  c.beginPath();c.arc(px,py,5.5,0,7);c.fillStyle='#63d6c4';c.shadowColor='#63d6c4';c.shadowBlur=10;c.fill();c.shadowBlur=0;
+  c.fillStyle='#63d6c4';c.font="11px 'IBM Plex Mono',monospace";
+  c.fillText(d.toFixed(1)+'m → '+lvl(d).toFixed(1)+'dB',mL+8,mT+12);}
+
 // PEQ 커브 드래그 / GEQ 오버뷰 탭
 let dragBand=-1;
 scope.addEventListener('pointerdown',e=>{
@@ -1447,7 +1542,8 @@ function loop(ts){
   else if(S.module==='geq')drawGeq();
   else if(S.module==='gain')drawGain();
   else if(S.module==='pan')drawPan();
-  else drawPhase();
+  else if(S.module==='phase')drawPhase();
+  else drawDb();
   if(outMeter)drawOutMeter();
   requestAnimationFrame(loop);}
 
@@ -1501,7 +1597,7 @@ window.addEventListener('keydown',e=>{
   if(e.target&&e.target.tagName==='INPUT')return;
   if(e.code==='Space'){e.preventDefault();$('playBtn').click();}
   else if(e.code==='KeyB'&&!e.repeat){S.bypass=true;applyBypass();paintBypass();}
-  else if(/^Digit[1-7]$/.test(e.code)){const m=ORDER[+e.code.slice(5)-1];if(m)switchModule(m);}
+  else if(/^Digit[1-8]$/.test(e.code)){const m=ORDER[+e.code.slice(5)-1];if(m)switchModule(m);}
   else if(e.code==='ArrowUp'){e.preventDefault();fineStep(1);}
   else if(e.code==='ArrowDown'){e.preventDefault();fineStep(-1);}});
 window.addEventListener('keyup',e=>{
