@@ -60,6 +60,18 @@ button{font-family:var(--sans);cursor:pointer;user-select:none;-webkit-user-sele
   background:#262b33;color:#e8e3d8}
 .play-btn.playing{background:#3a2f14;color:var(--orange)}
 .vol-row{display:flex;align-items:center;gap:8px;flex:1.2}
+.mon-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.mon-mod{font-size:10px;color:var(--orange);min-width:40px}
+.mon-row input[type=range]{flex:1;height:22px}
+.mon-db{font-size:10px;color:var(--ink);min-width:44px;text-align:right}
+.prot-led{display:inline-flex;align-items:center;gap:5px;font-family:var(--mono);font-size:9.5px;color:var(--faint);white-space:nowrap}
+.prot-led .pbulb{width:9px;height:9px;border-radius:50%;background:#2c3a2e;border:1px solid #35503a}
+.prot-led.safe .pbulb{background:var(--grn);box-shadow:0 0 6px rgba(70,217,95,.5)}
+.prot-led.active{color:var(--orange)}
+.prot-led.active .pbulb{background:var(--orange);box-shadow:0 0 8px rgba(255,157,30,.7);border-color:var(--orange)}
+.out-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.out-row canvas{flex:1;height:18px;display:block;border-radius:3px;background:#0d0f12}
+.out-db{font-size:10px;color:var(--ink);min-width:52px;text-align:right}
 input[type=range]{width:100%;height:28px;-webkit-appearance:none;appearance:none;background:transparent}
 input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#2a2f37}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
@@ -208,7 +220,7 @@ canvas.scope{width:100%;height:200px;display:block;border-radius:4px;touch-actio
   <h2>FX <em>TRAINER</em></h2>
   <p>게인 · 게이트 · 컴프 · PEQ · GEQ · 팬 · 위상<br>7개 모듈을 귀와 눈으로 익히는 콘솔 샌드박스.<br><br>
   🎧 <b>이어폰/헤드폰 필수</b><br>폰 스피커로는 저역·다이내믹·위상 차이가 거의 안 들려.<br>
-  <span style="font-size:11px;color:#565e6a">퀴즈 기록은 이 브라우저에 저장됩니다</span></p>
+  <span style="font-size:11px;color:#565e6a">🛡 청각 보호: 출력이 위험하게 커지면 자동으로 눌러줘 · 모듈마다 MON으로 레벨 조절 · 기록은 이 브라우저에 저장</span></p>
   <button class="start-btn" id="startBtn">시작하기</button>
 </div>
 
@@ -230,6 +242,18 @@ canvas.scope{width:100%;height:200px;display:block;border-radius:4px;touch-actio
       <button class="play-btn" id="playBtn">▶ 재생</button>
       <div class="vol-row"><span class="plabel">VOL</span>
         <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"></div>
+    </div>
+    <div class="mon-row">
+      <span class="plabel">MON</span>
+      <span class="mon-mod mono" id="monMod">GAIN</span>
+      <input type="range" id="monSl" min="-24" max="6" step="0.5" value="0">
+      <span class="mon-db mono" id="monDb">0 dB</span>
+      <span class="prot-led" id="protLed"><span class="pbulb"></span>안전</span>
+    </div>
+    <div class="out-row">
+      <span class="plabel">OUT</span>
+      <canvas id="outMeter"></canvas>
+      <span class="out-db mono" id="outDb">-∞</span>
     </div>
     <input type="file" id="fileInput" accept="audio/*" hidden>
   </div>
@@ -287,6 +311,8 @@ const HISTORY_LEN=240, GR_SCALE=24;
 let ST;
 try{ST=JSON.parse(localStorage.getItem('fxtrainer2'))||null;}catch(e){ST=null;}
 if(!ST)ST={vol:0.7,match:true,peq:{tries:0,correct:0,best:0},pan:{rounds:0,sumErr:0,bestErr:null},ring:{catches:0,best:null}};
+if(!ST.monGain)ST.monGain={gain:-6}; // 영역(모듈)별 모니터 게인 dB
+const monGainOf=m=>ST.monGain[m]!=null?ST.monGain[m]:(m==='gain'?-6:0);
 function saveST(){try{localStorage.setItem('fxtrainer2',JSON.stringify(ST));}catch(e){}}
 
 // ───────── 모듈 정의 (시그널 체인 순서) ─────────
@@ -462,14 +488,18 @@ const A={live:{},trim:1,emaIn:0,emaOut:0,nullDb:0};
 function initAudio(){
   const ctx=new (window.AudioContext||window.webkitAudioContext)();
   const g=n=>{const x=ctx.createGain();x.gain.value=n;return x;};
-  const busIn=g(0.75),dry=g(0),wet=g(1),outBus=g(1),master=g(S.volume);
+  const busIn=g(0.75),dry=g(0),wet=g(1),outBus=g(1),monTrim=g(db2lin(monGainOf(S.module))),master=g(Math.min(S.volume,0.9));
+  // 청각 보호: 라우드니스 거버너(protect) + 피크 리미터 백스톱
   const limiter=ctx.createDynamicsCompressor();
-  limiter.threshold.value=-3;limiter.ratio.value=20;limiter.knee.value=0;
-  limiter.attack.value=0.001;limiter.release.value=0.1;
-  const inAn=ctx.createAnalyser(),outAn=ctx.createAnalyser();
-  inAn.fftSize=2048;outAn.fftSize=2048;outAn.smoothingTimeConstant=0.75;
+  limiter.threshold.value=-1;limiter.ratio.value=20;limiter.knee.value=0;
+  limiter.attack.value=0.001;limiter.release.value=0.08;
+  const protect=g(1);
+  const inAn=ctx.createAnalyser(),outAn=ctx.createAnalyser(),safeAn=ctx.createAnalyser(),finalAn=ctx.createAnalyser();
+  inAn.fftSize=2048;outAn.fftSize=2048;outAn.smoothingTimeConstant=0.75;safeAn.fftSize=1024;finalAn.fftSize=1024;
   busIn.connect(inAn);busIn.connect(dry);dry.connect(outBus);
-  outBus.connect(outAn);outBus.connect(master);master.connect(limiter);limiter.connect(ctx.destination);
+  // outBus(모듈 출력, 시각화 탭) → monTrim(영역별 모니터 게인) → master → limiter → safeAn/protect → finalAn/출력
+  outBus.connect(outAn);outBus.connect(monTrim);monTrim.connect(master);master.connect(limiter);
+  limiter.connect(safeAn);limiter.connect(protect);protect.connect(finalAn);protect.connect(ctx.destination);
 
   // 스템 게인
   const stemGain={};
@@ -537,7 +567,8 @@ function initAudio(){
   const ksBufs={};
   [220,261.6,293.7,329.6,392].forEach(f=>{ksBufs[f]=ksBuffer(ctx,f);});
 
-  Object.assign(A,{ctx,busIn,dry,wet,outBus,master,limiter,inAn,outAn,chainIn,chainNodes,stemGain,
+  A.protectG=1;
+  Object.assign(A,{ctx,busIn,dry,wet,outBus,monTrim,master,limiter,protect,inAn,outAn,safeAn,finalAn,chainIn,chainNodes,stemGain,
     noiseBuf:nb,pinkBuf:pb,ksBufs,fileBuf:null,micStream:null});
 }
 function ksBuffer(ctx,f,dur=1.1){ // Karplus-Strong 플럭
@@ -1048,7 +1079,7 @@ function switchModule(m){if(S.module===m)return;
   S.module=m;S.preset=null;history.length=0;peqCurveDirty=true;
   S.stems={...MODULES[m].stems};
   setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();
-  setActiveChain();updateSources();
+  setActiveChain();updateSources();paintMon();applyMonTrim();
   setHint(MODULES[m].intro);}
 
 // ───────── 비주얼라이저 ─────────
@@ -1332,8 +1363,35 @@ scope.addEventListener('pointermove',e=>{
 scope.addEventListener('pointerup',()=>{dragBand=-1;});
 
 // ───────── 메인 루프 ─────────
-const inBuf=new Float32Array(2048),outBuf=new Float32Array(2048);
+const inBuf=new Float32Array(2048),outBuf=new Float32Array(2048),safeBuf=new Float32Array(1024),finalBuf=new Float32Array(1024);
 let frame=0,lastT=0;
+// ── 메인 출력 레벨미터 (거버너 뒤 실제 출력) ──
+const outMeter=$('outMeter');
+let outPkHold=-90,outPkDb=-90;
+function drawOutMeter(){
+  A.finalAn.getFloatTimeDomainData(finalBuf);
+  let pk=0;for(let i=0;i<finalBuf.length;i++){const v=Math.abs(finalBuf[i]);if(v>pk)pk=v;}
+  const db=lin2db(pk);
+  outPkDb=db>outPkDb?db:outPkDb*0.86+db*0.14; // 부드러운 현재값
+  outPkHold=db>outPkHold?db:outPkHold-0.8;     // 피크 홀드 (천천히 하강)
+  const{c,W,H}=cvCtx(outMeter);
+  const LO=-48,HI=3,x4=d=>clamp((d-LO)/(HI-LO),0,1)*W;
+  c.fillStyle='#0d0f12';c.fillRect(0,0,W,H);
+  // 세그먼트 LED 사다리
+  const seg=2,n=Math.floor(W/(seg+1));
+  for(let i=0;i<n;i++){const d=LO+(i/(n-1))*(HI-LO),x=i*(seg+1);
+    const lit=d<=outPkDb;
+    let col=d>=-1?'#ff5c5c':d>=-6?'#ff9d1e':d>=-12?'#f2c200':'#46d95f';
+    c.fillStyle=lit?col:(d>=-1?'#3a2020':d>=-6?'#33291a':d>=-12?'#332f18':'#18271c');
+    c.fillRect(x,3,seg,H-6);}
+  // 피크 홀드 마커
+  const ph=x4(outPkHold);
+  c.fillStyle=outPkHold>=-1?'#ff5c5c':'#e2ddd2';c.fillRect(clamp(ph-1,0,W-2),1,2,H-2);
+  // 기준 눈금 (-12 안전 존 경계, 0 클립)
+  c.fillStyle='#565e6a';
+  [-12,0].forEach(d=>{c.fillRect(x4(d),0,1,H);});
+  const dbEl=$('outDb');if(dbEl)dbEl.textContent=outPkHold<=-89?'-∞':(outPkHold>=0?'+':'')+outPkHold.toFixed(1)+' dB';
+}
 function loop(ts){
   const a=A;if(!a.ctx){requestAnimationFrame(loop);return;}
   const dt=lastT?Math.min((ts-lastT)/1000,0.1):0.016;lastT=ts;
@@ -1350,6 +1408,14 @@ function loop(ts){
     a.emaOut=a.emaOut?a.emaOut*0.97+orms*0.03:orms;
     a.trim=clamp(a.emaOut/Math.max(a.emaIn,1e-5),0.25,4);}
   a.nullDb=a.nullDb*0.9+(lin2db(orms)-lin2db(Math.max(irms,1e-5)))*0.1;
+  // ── 청각 보호: 라우드니스 거버너 (리미터 뒤 실제 출력 RMS를 안전 실링으로 유지) ──
+  a.safeAn.getFloatTimeDomainData(safeBuf);
+  let ssq=0;for(let i=0;i<safeBuf.length;i++)ssq+=safeBuf[i]*safeBuf[i];
+  const safeRmsDb=lin2db(Math.sqrt(ssq/safeBuf.length));
+  const CEIL=-12; // dBFS RMS 안전 실링
+  const targetG=safeRmsDb>CEIL?db2lin(CEIL-safeRmsDb):1;
+  a.protectG+=(targetG-a.protectG)*(targetG<a.protectG?0.35:0.015); // 빠르게 누르고 천천히 회복
+  a.protect.gain.setTargetAtTime(a.protectG,a.ctx.currentTime,0.02);
   if(S.module==='gate')gateEngine(levelDb);
   if(S.module==='geq')ringTick(dt);
   const gr=S.module==='comp'?-a.chainNodes.comp.comp.reduction:0;
@@ -1357,6 +1423,10 @@ function loop(ts){
   if(history.length>HISTORY_LEN)history.shift();
   if(frame%4===0){
     const clip=$('clip');if(clip)clip.classList.toggle('on',op>0.99);
+    const pl=$('protLed');if(pl){const cut=lin2db(a.protectG);
+      const on=a.protectG<0.92;
+      pl.classList.toggle('active',on);pl.classList.toggle('safe',!on);
+      pl.lastChild.nodeValue=on?(' 보호중 '+cut.toFixed(0)+'dB'):' 안전';}
     if(S.module==='comp'){const gb=$('grBar'),gn=$('grNum');
       if(gb)gb.style.width=(Math.min(gr/GR_SCALE,1)*100)+'%';
       if(gn)gn.textContent='-'+gr.toFixed(1)+' dB';}
@@ -1378,13 +1448,14 @@ function loop(ts){
   else if(S.module==='gain')drawGain();
   else if(S.module==='pan')drawPan();
   else drawPhase();
+  if(outMeter)drawOutMeter();
   requestAnimationFrame(loop);}
 
 // ───────── 트랜스포트 / 바이패스 ─────────
 $('startBtn').onclick=async()=>{
   initAudio();await A.ctx.resume();
   S.started=true;$('overlay').style.display='none';
-  applyAll();setActiveChain();applyBypass();
+  applyAll();setActiveChain();applyBypass();applyMonTrim();
   S.playing=false;updateSources();paintPlay();
   renderStems();
   setHint('▶ 재생을 눌러 소리를 시작해봐. '+MODULES[S.module].intro);
@@ -1397,7 +1468,15 @@ function paintPlay(){const b=$('playBtn');
   b.textContent=S.playing?'■ 정지':'▶ 재생';b.classList.toggle('playing',S.playing);}
 $('vol').value=S.volume;
 $('vol').oninput=e=>{S.volume=parseFloat(e.target.value);ST.vol=S.volume;saveST();
-  if(A.master)A.master.gain.setTargetAtTime(S.volume,A.ctx.currentTime,0.02);};
+  if(A.master)A.master.gain.setTargetAtTime(Math.min(S.volume,0.9),A.ctx.currentTime,0.02);};
+// 영역(모듈)별 모니터 게인
+function paintMon(){const g=monGainOf(S.module);
+  $('monMod').textContent=MODULES[S.module].name;
+  $('monDb').textContent=(g>0?'+':'')+g+' dB';
+  $('monSl').value=g;}
+function applyMonTrim(){if(A.monTrim)A.monTrim.gain.setTargetAtTime(db2lin(monGainOf(S.module)),A.ctx.currentTime,0.03);}
+$('monSl').oninput=e=>{ST.monGain[S.module]=parseFloat(e.target.value);saveST();
+  paintMon();applyMonTrim();};
 
 const bp=$('bypassBtn');
 function paintBypass(){const on=S.bypass||S.bypassLock;
@@ -1430,5 +1509,5 @@ window.addEventListener('keyup',e=>{
 
 // ───────── 초기 렌더 ─────────
 setAccent();renderTabs();renderStems();renderPresets();renderParams();renderMeterRow();
-setHint(MODULES.comp.intro);paintBypass();
+setHint(MODULES.comp.intro);paintBypass();paintMon();
 </script>
